@@ -2,7 +2,497 @@
 \label{chap:background}
 
 
-We will use a unified notation for concepts across \todo{ref all papers}.
+% =====================================================================
+%  BACKGROUND
+%  Requires (in the preamble): amsmath, amssymb, listings, subcaption,
+%  and the \lstset configuration given in main.tex.
+% =====================================================================
+\section{Background}
+\label{sec:background}
+
+This section introduces the concepts on which the four reviewed works build. It first describes the notions of reuse and locality in the memory hierarchy, then presents the dependence abstractions used to reason about the legality of loop transformations, and finally summarises the basic transformations that the papers share. Throughout the section, examples are written in Fortran, which is the language used by all four papers, and arrays are therefore assumed to be stored in column-major order.
+
+% ---------------------------------------------------------------------
+\subsection{Data Locality and the Memory Hierarchy}
+\label{sec:bg-locality}
+
+The common motivation of the reviewed works is the growing gap between processor speed and memory speed. As this gap widens, the time spent waiting for data dominates the execution time of numerical codes, and an efficient use of the memory hierarchy becomes a first-order concern for the compiler~\cite{wolfLam1991locality,carrKennedy1994}.
+
+Caches mitigate this gap by keeping recently used data close to the processor. Data are transferred between memory and cache in units of \emph{cache lines}, each holding several consecutive array elements. Consequently, a program performs well when it uses each fetched line as many times as possible before the line is evicted.
+
+\subsubsection{Temporal and Spatial Reuse}
+
+A program exhibits \emph{temporal reuse} when it accesses the same memory location more than once, and \emph{spatial reuse} when it accesses different locations that belong to the same cache line~\cite{mckinleyCarrTseng1996}. Unit-stride access, in which consecutive iterations touch consecutive elements, is the most common source of spatial reuse.
+
+Reuse can be further classified according to the references involved. \emph{Self reuse} occurs when a single static reference accesses the same data (or cache line) in different iterations, whereas \emph{group reuse} occurs between different static references~\cite{wolfLam1991locality}. Combining both criteria yields four categories: self-temporal, self-spatial, group-temporal and group-spatial reuse.
+
+Listing~\ref{lst:reuse} illustrates the four categories. In the inner loop over \texttt{I}, the reference \texttt{B(J)} is invariant and has self-temporal reuse, while \texttt{A(I,J)} traverses a column with unit stride and has self-spatial reuse. The references \texttt{C(I,J)} and \texttt{C(I-1,J)} access the same element in consecutive iterations, which constitutes group-temporal reuse. Finally, \texttt{D(2*I-1,J)} and \texttt{D(2*I,J)} never access the same element, but they touch adjacent elements that generally share a cache line, an instance of group-spatial reuse.
+
+\begin{lstlisting}[caption={Examples of the four categories of reuse with respect to the innermost loop.},label={lst:reuse}]
+      DO J = 1, N
+        DO I = 2, N-1
+          A(I,J) = A(I,J) + B(J) * C(I,J) + C(I-1,J)
+     &           + D(2*I-1,J) * D(2*I,J)
+        END DO
+      END DO
+\end{lstlisting}
+
+\subsubsection{Reuse versus Locality}
+
+Reuse is a property of the program, while locality is a property of its execution on a given memory hierarchy. Wolf and Lam stress this distinction: reuse only translates into locality, that is, into cache hits, if the reused data are still in the cache when they are accessed again~\cite{wolfLam1991locality}.
+
+Whether reused data survive in the cache depends on the amount of data touched between the two accesses. If the innermost loop has many iterations and touches a large volume of data, only the reuse carried by that innermost loop can be exploited. Reuse carried by outer loops is lost because the line is replaced before it is needed again. Most of the transformations reviewed in this report therefore aim to bring reuse into the innermost loops, or to reduce the number of iterations executed between two uses of the same data.
+
+\subsubsection{Classification of Cache Misses}
+
+Cache misses are customarily divided into three classes. \emph{Compulsory} misses occur on the first access to a line, \emph{capacity} misses occur because the working set exceeds the cache size, and \emph{conflict} (or interference) misses occur when several lines compete for the same set in a cache of limited associativity.
+
+Loop transformations mainly target capacity misses by reordering the computation. Conflict misses are harder to predict statically; McKinley et al.\ explicitly assume that they do not occur within one iteration of the innermost loop~\cite{mckinleyCarrTseng1996}, while Wolf and Lam copy tiled data into contiguous locations to avoid interference~\cite{wolfLam1991locality}.
+
+% ---------------------------------------------------------------------
+\subsection{Iteration Spaces and Data Dependence}
+\label{sec:bg-dependence}
+
+A compiler may only reorder a computation if the reordering preserves the meaning of the program. Data dependence analysis provides the formal basis for this decision, and every paper reviewed relies on it to establish the legality of its transformations.
+
+\subsubsection{Loop Nests and Iteration Spaces}
+
+A loop nest is \emph{perfect} if all statements are contained in the innermost loop, and \emph{imperfect} otherwise. Several of the transformations below are defined for perfect nests, so imperfect nests often have to be converted into perfect ones first, for instance through fusion or distribution~\cite{mckinleyCarrTseng1996,wolfMaydanChen1996}.
+
+For a nest of depth $n$, each execution of the loop body is identified by an \emph{iteration vector} $\vec{\imath} = (i_1, \ldots, i_n)$ containing the values of the loop indices, ordered from the outermost to the innermost loop. The set of all iteration vectors of the nest forms its \emph{iteration space}, a finite set of integer points in $\mathbb{Z}^n$~\cite{wolfLam1991locality,carrKennedy1994}.
+
+The sequential execution order of a nest corresponds to the \emph{lexicographic order} of its iteration vectors. A vector $\vec{v}$ is lexicographically positive, written $\vec{v} \succ \vec{0}$, if its first non-zero component is positive. Iteration $\vec{\imath}$ thus executes before iteration $\vec{\jmath}$ if and only if $\vec{\jmath} - \vec{\imath} \succ \vec{0}$.
+
+\subsubsection{Types of Dependence}
+
+A dependence exists between two references if both access the same memory location and there is a control-flow path from the first to the second~\cite{carrKennedy1994}. Depending on whether each reference reads or writes, four types of dependence are distinguished:
+\begin{itemize}
+  \item a \emph{true} or \emph{flow} dependence, when the first reference writes the location and the second reads it;
+  \item an \emph{antidependence}, when the first reference reads the location and the second writes it;
+  \item an \emph{output} dependence, when both references write the location; and
+  \item an \emph{input} dependence, when both references read the location.
+\end{itemize}
+
+The first three types constrain the order of execution and must be preserved by any legal transformation. Input dependences impose no ordering constraint, but they are relevant for locality because they represent reuse of read-only data~\cite{carrKennedy1994}.
+
+A dependence is \emph{loop-independent} if both accesses occur in the same iteration, and \emph{loop-carried} if they occur in different iterations~\cite{mckinleyCarrTseng1996}. The loop corresponding to the outermost non-zero entry of a loop-carried dependence is said to \emph{carry} it~\cite{carrKennedy1994}.
+
+\subsubsection{Distance and Direction Vectors}
+
+If a dependence relates iteration $\vec{\imath}$ (the source) and iteration $\vec{\jmath}$ (the sink), its \emph{distance vector} is $\vec{d} = \vec{\jmath} - \vec{\imath}$. The $k$-th component of $\vec{d}$ is the number of iterations of the $k$-th loop that separate the two accesses~\cite{carrKennedy1994}. Since the source always executes before the sink, every distance vector of a valid program is lexicographically non-negative.
+
+Distances are not always constant across the iteration space. In such cases, a \emph{direction vector} summarises only the sign of each component, using the symbols ``$<$'' (positive distance), ``$=$'' (zero distance) and ``$>$'' (negative distance). The symbol ``$*$'' denotes an unknown direction, and symbols may be combined, as in ``$\le$'' or ``$\neq$''~\cite{carrKennedy1994}.
+
+Listing~\ref{lst:depvec} shows the example used by Carr and Kennedy. The value written to \texttt{A(I+1,J,K-1)} is read by \texttt{A(I,J,K)} one iteration later in \texttt{I} and one iteration earlier in \texttt{K}, which gives the distance vector $(1,0,-1)$ and the direction vector $(<,=,>)$. The reference \texttt{C(I,J)} reads the same element in every iteration of \texttt{K}; this input dependence has direction vector $(=,=,*)$ and no single distance vector.
+
+\begin{lstlisting}[caption={Example of distance and direction vectors (adapted from Carr and Kennedy~\cite{carrKennedy1994}).},label={lst:depvec}]
+      DO I = 1, N
+        DO J = 1, N
+          DO K = 1, N
+            A(I+1,J,K-1) = A(I,J,K) + C(I,J)
+          END DO
+        END DO
+      END DO
+\end{lstlisting}
+
+The papers adopt slightly different but equivalent representations. McKinley et al.\ use a \emph{hybrid distance/direction vector} that stores, for each loop, the most precise information that can be derived~\cite{mckinleyCarrTseng1996}. Wolf and Lam generalise each component to an integer range, so that ``$<$'', ``$>$'' and ``$*$'' correspond to $[1,\infty]$, $[-\infty,-1]$ and $[-\infty,\infty]$, respectively, which allows distances and directions to be manipulated uniformly as vectors~\cite{wolfLam1991locality}.
+
+\subsubsection{Legality of Reordering Transformations}
+
+A reordering transformation is legal if it preserves the relative order of the source and the sink of every dependence. In terms of dependence vectors, this condition states that every transformed dependence vector must remain lexicographically positive~\cite{wolfLam1991locality,mckinleyCarrTseng1996}. This single test underlies the legality checks of interchange, reversal and skewing described in Section~\ref{sec:bg-transformations}.
+
+A related notion is that of a \emph{fully permutable} loop nest. Loops $i_k$ through $i_l$ are fully permutable if, for every dependence, either the dependence is carried by an outer loop or all components $k$ to $l$ of its vector are non-negative~\cite{wolfLam1991locality,wolfMaydanChen1996}. In a fully permutable nest, any permutation of the loops is legal, and so are tiling and outer loop unrolling.
+
+% ---------------------------------------------------------------------
+\subsection{Reuse Vectors and the Localized Vector Space}
+\label{sec:bg-reuse}
+
+Dependence vectors describe ordering constraints, but they can also be used to describe reuse. Wolf and Lam formalise this idea by modelling each array reference as an affine function of the iteration vector and by computing the directions in the iteration space along which data are reused~\cite{wolfLam1991locality}.
+
+\subsubsection{Uniformly Generated References}
+
+An array reference in a nest of depth $n$ can be written as $A[H\vec{\imath} + \vec{c}\,]$, where $H$ is a $d \times n$ integer matrix, $d$ is the number of array dimensions, and $\vec{c}$ is a constant vector. Two references to the same array are \emph{uniformly generated} if they share the same matrix $H$ and differ only in the constant term~\cite{wolfLam1991locality}.
+
+Uniformly generated references are relevant because significant group reuse arises almost exclusively among them. Wolf and Lam therefore partition the references of a nest into \emph{uniformly generated sets}, and McKinley et al.\ define the closely related concept of \emph{reference groups} to avoid counting the same cache line several times~\cite{wolfLam1991locality,mckinleyCarrTseng1996}.
+
+\subsubsection{Reuse Vector Spaces}
+
+A reference has self-temporal reuse along a direction $\vec{r}$ if moving from iteration $\vec{\imath}$ to $\vec{\imath} + \vec{r}$ accesses the same element, that is, if $H\vec{r} = \vec{0}$. The self-temporal reuse vector space is therefore the kernel of $H$, $R_{ST} = \ker H$~\cite{wolfLam1991locality}.
+
+Self-spatial reuse is obtained analogously from a matrix $H_S$ derived from $H$ by zeroing the row of the array dimension that is contiguous in memory. Two iterations whose accesses differ only in that dimension are likely to touch the same cache line, so $R_{SS} = \ker H_S$. Group reuse between two uniformly generated references $A[H\vec{\imath} + \vec{c}_1]$ and $A[H\vec{\imath} + \vec{c}_2]$ exists along any $\vec{r}$ that satisfies $H\vec{r} = \vec{c}_1 - \vec{c}_2$.
+
+As an example, consider a two-deep nest over $(I_1, I_2)$ containing the references $A[I_1]$ and $A[I_2]$, as in Wolf and Lam~\cite{wolfLam1991locality}. For $A[I_1]$, $H = [1\;\, 0]$ and $\ker H = \mathrm{span}\{(0,1)\}$, so the element is reused in every iteration of the inner loop. For $A[I_2]$, $H = [0\;\, 1]$ and $\ker H = \mathrm{span}\{(1,0)\}$, so the element is reused only across iterations of the outer loop, separated by a full execution of the inner loop.
+
+\subsubsection{Localized Vector Space}
+
+The \emph{localized iteration space} is the set of iterations that can exploit reuse, given the capacity of the cache. It is approximated by the \emph{localized vector space} $L$, spanned by the innermost loops whose reuse fits in the cache. In an untiled nest with large bounds, $L$ typically contains only the direction of the innermost loop~\cite{wolfLam1991locality}.
+
+Reuse translates into locality only if the reuse vector lies in the localized space, that is, if $R \cap L \neq \{\vec{0}\}$. Unimodular transformations change which reuse directions fall inside $L$, while tiling enlarges $L$ itself. This observation turns the locality optimisation problem into a search for the transformation that maximises the intersection between the reuse and localized vector spaces.
+
+% ---------------------------------------------------------------------
+\subsection{Basic Loop Transformations}
+\label{sec:bg-transformations}
+
+The reviewed papers combine a common set of primitive loop transformations. Each of them is described briefly below, together with its effect on locality, its legality condition and an illustrative example. Table~\ref{tab:transformations} summarises which papers make use of each transformation.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Basic transformations used or discussed in each of the reviewed papers.}
+  \label{tab:transformations}
+  \small
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabular}{lcccc}
+    \hline
+    \textbf{Transformation} & \textbf{Wolf \& Lam} & \textbf{Carr \& Kennedy} & \textbf{McKinley et al.} & \textbf{Wolf et al.} \\
+     & \cite{wolfLam1991locality} & \cite{carrKennedy1994} & \cite{mckinleyCarrTseng1996} & \cite{wolfMaydanChen1996} \\
+    \hline
+    Interchange / permutation & \checkmark & & \checkmark & \checkmark \\
+    Reversal                  & \checkmark & & \checkmark & \\
+    Skewing                   & \checkmark & & & \\
+    Fusion                    & & & \checkmark & \checkmark \\
+    Distribution (fission)    & & & \checkmark & \checkmark \\
+    Strip-mining and tiling   & \checkmark & & \checkmark & \checkmark \\
+    Unroll-and-jam            & & \checkmark & & \checkmark \\
+    Scalar replacement        & & \checkmark & & \\
+    \hline
+  \end{tabular}
+\end{table}
+
+\subsubsection{Loop Interchange and Permutation}
+
+Loop interchange swaps the position of two loops in a nest, and loop permutation generalises it to an arbitrary reordering of the loops. Its main use for locality is to place in the innermost position the loop that carries the most reuse, typically the one that yields unit-stride accesses~\cite{mckinleyCarrTseng1996}.
+
+Permutation is legal if the dependence vectors, with their components permuted in the same way as the loops, remain lexicographically positive~\cite{mckinleyCarrTseng1996}. For instance, a dependence with direction vector $(<,>)$ prevents the interchange of a two-deep nest, because the permuted vector $(>,<)$ would be lexicographically negative.
+
+In Figure~\ref{fig:interchange}, the original nest traverses the arrays row by row. Since Fortran stores arrays by columns, every access of the inner loop touches a different cache line. After interchange, the inner loop runs along the columns with unit stride, and each fetched line is fully used. The nest has no loop-carried dependences, so the interchange is legal.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[t]{0.45\linewidth}
+\begin{lstlisting}
+      DO I = 1, N
+        DO J = 1, N
+          A(I,J) = A(I,J) + B(I,J)
+        END DO
+      END DO
+\end{lstlisting}
+    \caption{Original (stride $N$).}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.45\linewidth}
+\begin{lstlisting}
+      DO J = 1, N
+        DO I = 1, N
+          A(I,J) = A(I,J) + B(I,J)
+        END DO
+      END DO
+\end{lstlisting}
+    \caption{Interchanged (unit stride).}
+  \end{subfigure}
+  \caption{Loop interchange to obtain unit-stride accesses.}
+  \label{fig:interchange}
+\end{figure}
+
+\subsubsection{Loop Reversal}
+
+Loop reversal executes the iterations of a loop in the opposite order. It negates the corresponding component of every dependence vector, and it is legal if all dependences remain lexicographically positive, which is the case when the affected dependences are carried by outer loops~\cite{mckinleyCarrTseng1996}.
+
+Reversal does not change the reuse pattern of a nest by itself. Its value lies in acting as an \emph{enabler}: by flipping the sign of a dependence component, it can make a subsequent permutation legal~\cite{mckinleyCarrTseng1996,wolfLam1991locality}.
+
+Figure~\ref{fig:reversal} shows a nest with a single dependence of distance $(1,-1)$. Placing \texttt{I} innermost would give unit stride, but direct interchange is illegal because it would produce $(-1,1)$. Reversing the \texttt{J} loop transforms the dependence into $(1,1)$, after which the interchange is legal and yields the vector $(1,1)$.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[t]{0.45\linewidth}
+\begin{lstlisting}
+      DO I = 2, N
+        DO J = 1, N-1
+          A(I,J) = A(I-1,J+1) + B(I,J)
+        END DO
+      END DO
+\end{lstlisting}
+    \caption{Original, $\vec{d} = (1,-1)$.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.45\linewidth}
+\begin{lstlisting}
+      DO I = 2, N
+        DO J = N-1, 1, -1
+          A(I,J) = A(I-1,J+1) + B(I,J)
+        END DO
+      END DO
+\end{lstlisting}
+    \caption{Inner loop reversed, $\vec{d} = (1,1)$.}
+  \end{subfigure}
+  \caption{Loop reversal enabling a subsequent interchange.}
+  \label{fig:reversal}
+\end{figure}
+
+\subsubsection{Loop Skewing}
+
+Loop skewing replaces the index of an inner loop $j$ by $j + f\cdot i$, where $i$ is an outer loop index and $f$ is an integer skew factor. The iteration space is reshaped into a parallelogram, and each dependence $(d_i, d_j)$ becomes $(d_i, d_j + f\cdot d_i)$~\cite{wolfLam1991locality}.
+
+Skewing is always legal, since it does not change the execution order of the iterations. Like reversal, it is an enabling transformation. Wolf and Lam use it to turn nests with negative dependence components into fully permutable nests, which can then be interchanged or tiled~\cite{wolfLam1991locality}.
+
+The nest in Figure~\ref{fig:skewing} has dependences $(1,-1)$ and $(0,1)$. Neither interchange nor reversal of \texttt{J} is legal, the latter because it would turn $(0,1)$ into $(0,-1)$. Skewing \texttt{J} by \texttt{I} with $f=1$ maps the dependences to $(1,0)$ and $(0,1)$, which are all non-negative, so the skewed nest is fully permutable.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[t]{0.45\linewidth}
+\begin{lstlisting}
+      DO I = 2, N
+        DO J = 2, N-1
+          A(I,J) = A(I-1,J+1)
+     &           + A(I,J-1)
+        END DO
+      END DO
+\end{lstlisting}
+    \caption{Original, $\vec{d} \in \{(1,-1),(0,1)\}$.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.45\linewidth}
+\begin{lstlisting}
+      DO I = 2, N
+        DO J = I+2, I+N-1
+          A(I,J-I) = A(I-1,J-I+1)
+     &             + A(I,J-I-1)
+        END DO
+      END DO
+\end{lstlisting}
+    \caption{Skewed, $\vec{d} \in \{(1,0),(0,1)\}$.}
+  \end{subfigure}
+  \caption{Loop skewing to obtain a fully permutable nest.}
+  \label{fig:skewing}
+\end{figure}
+
+\subsubsection{Loop Fusion}
+
+Loop fusion merges two or more adjacent loops with compatible headers into a single loop whose body contains the bodies of the original loops~\cite{mckinleyCarrTseng1996}. It improves temporal locality when the fused loops access the same data, because the second access takes place in the same iteration as the first instead of after a complete traversal of the array. It also reduces loop overhead~\cite{wolfMaydanChen1996}.
+
+Fusion is legal only if it does not reverse any dependence between the original loops~\cite{mckinleyCarrTseng1996}. A dependence that would be reversed is called \emph{fusion-preventing}. In addition, McKinley et al.\ note that fusion can act as an enabler by turning an imperfect nest into a perfect one that can then be permuted.
+
+In Figure~\ref{fig:fusion}, the fused loop consumes \texttt{A(I)} immediately after producing it, while the value is still in a register or in the cache. If the second statement read \texttt{A(I+1)} instead, fusion would be illegal: iteration $i$ would read \texttt{A(I+1)} before iteration $i+1$ had written it.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[t]{0.45\linewidth}
+\begin{lstlisting}
+      DO I = 1, N
+        A(I) = B(I) + 1.0
+      END DO
+      DO I = 1, N
+        C(I) = A(I) * 2.0
+      END DO
+\end{lstlisting}
+    \caption{Original.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.45\linewidth}
+\begin{lstlisting}
+      DO I = 1, N
+        A(I) = B(I) + 1.0
+        C(I) = A(I) * 2.0
+      END DO
+\end{lstlisting}
+    \caption{Fused.}
+  \end{subfigure}
+  \caption{Loop fusion to improve temporal locality.}
+  \label{fig:fusion}
+\end{figure}
+
+\subsubsection{Loop Distribution}
+
+Loop distribution, also called loop fission, is the inverse of fusion: it splits a loop into several loops with the same header, each containing a subset of the original statements~\cite{mckinleyCarrTseng1996,wolfMaydanChen1996}. It can separate statements with different access patterns, enable a permutation that the original imperfect nest did not allow, or reduce register pressure in a large innermost loop.
+
+Distribution is legal as long as statements involved in a dependence cycle stay in the same loop. In practice, the compiler builds a statement dependence graph, computes its strongly connected components, and emits one loop per component (or group of components) in topological order~\cite{wolfMaydanChen1996}.
+
+In Figure~\ref{fig:distribution}, statement \texttt{S1} forms a recurrence on \texttt{A}, while \texttt{S2} depends on \texttt{S1} but not vice versa. The two statements can therefore be placed in separate loops, as long as the loop containing \texttt{S1} executes first. The second loop is free of loop-carried dependences and can be transformed independently.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[t]{0.45\linewidth}
+\begin{lstlisting}
+      DO I = 2, N
+S1      A(I) = A(I-1) + B(I)
+S2      C(I) = A(I) * D(I)
+      END DO
+\end{lstlisting}
+    \caption{Original.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.45\linewidth}
+\begin{lstlisting}
+      DO I = 2, N
+S1      A(I) = A(I-1) + B(I)
+      END DO
+      DO I = 2, N
+S2      C(I) = A(I) * D(I)
+      END DO
+\end{lstlisting}
+    \caption{Distributed.}
+  \end{subfigure}
+  \caption{Loop distribution separating a recurrence from an independent statement.}
+  \label{fig:distribution}
+\end{figure}
+
+\subsubsection{Strip-Mining and Tiling}
+
+Strip-mining splits a single loop into two nested loops: an outer loop that steps over blocks of $s$ iterations and an inner loop that traverses each block. On its own, strip-mining does not change the execution order and is always legal.
+
+Tiling, also known as blocking, combines strip-mining of several loops with interchange, so that the loops that traverse the blocks are moved outwards~\cite{wolfLam1991locality}. The nest then executes the iteration space one tile at a time. Because fewer iterations separate consecutive uses of the same data, tiling enlarges the localized vector space and allows reuse carried by outer loops to be exploited~\cite{wolfLam1991locality}.
+
+Tiling a set of loops is legal if those loops are fully permutable~\cite{wolfLam1991locality,wolfMaydanChen1996}. The tile size $s$ is a tuning parameter: it must be small enough for the data of a tile to fit in the targeted level of the memory hierarchy, but large enough to amortise loop overhead and capture as much reuse as possible.
+
+Figure~\ref{fig:tiling} shows matrix multiplication tiled on its two outer loops in the style of Wolf and Lam~\cite{wolfLam1991locality}. In the original nest, the reuse of \texttt{A(I,K)} across iterations of \texttt{J} is lost for large $N$, because the whole matrix \texttt{A} is traversed between consecutive uses. In the tiled version, only $S$ columns of \texttt{A} are traversed between them, so they can remain in the cache.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[t]{0.40\linewidth}
+\begin{lstlisting}
+      DO J = 1, N
+        DO K = 1, N
+          DO I = 1, N
+            C(I,J) = C(I,J)
+     &        + A(I,K)*B(K,J)
+          END DO
+        END DO
+      END DO
+\end{lstlisting}
+    \caption{Original.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.55\linewidth}
+\begin{lstlisting}
+      DO JJ = 1, N, S
+        DO KK = 1, N, S
+          DO J = JJ, MIN(JJ+S-1, N)
+            DO K = KK, MIN(KK+S-1, N)
+              DO I = 1, N
+                C(I,J) = C(I,J)
+     &            + A(I,K)*B(K,J)
+              END DO
+            END DO
+          END DO
+        END DO
+      END DO
+\end{lstlisting}
+    \caption{Tiled with tile size $S$.}
+  \end{subfigure}
+  \caption{Tiling of matrix multiplication.}
+  \label{fig:tiling}
+\end{figure}
+
+\subsubsection{Loop Unrolling and Unroll-and-Jam}
+
+Loop unrolling replicates the body of a loop $u$ times and divides its trip count accordingly. Applied to the innermost loop, it reduces loop overhead and exposes more independent instructions to the scheduler, but it does not reduce the number of memory references per computation.
+
+Unroll-and-jam unrolls an \emph{outer} loop and then fuses (``jams'') the resulting copies of the inner loop back together~\cite{carrKennedy1994}. In this way, the inner loop body contains more computation without a proportional increase in memory references, since data that are invariant with respect to the outer loop can be loaded once and used by every copy. Wolf et al.\ refer to the generalised form of this transformation as \emph{outer loop unrolling}~\cite{wolfMaydanChen1996}.
+
+Unroll-and-jam is equivalent to strip-mining the outer loop by the unroll factor, interchanging the resulting inner strip loop innermost, and fully unrolling it. Consequently, it is legal whenever the corresponding tiling is legal, in particular when the two loops are fully permutable~\cite{wolfLam1991locality,wolfMaydanChen1996}. Its main cost is a higher demand for registers, which may cause spilling if the unroll factor is too large~\cite{carrKennedy1994,wolfMaydanChen1996}.
+
+Figure~\ref{fig:unrolljam} reproduces the example of Carr and Kennedy~\cite{carrKennedy1994}. After unrolling \texttt{I} by a factor of two and jamming the copies, each value \texttt{B(J)} loaded from memory is used by two floating-point operations instead of one.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[t]{0.40\linewidth}
+\begin{lstlisting}
+      DO I = 1, 2*M
+        DO J = 1, N
+          A(I) = A(I) + B(J)
+        END DO
+      END DO
+\end{lstlisting}
+    \caption{Original.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.55\linewidth}
+\begin{lstlisting}
+      DO I = 1, 2*M, 2
+        DO J = 1, N
+          A(I)   = A(I)   + B(J)
+          A(I+1) = A(I+1) + B(J)
+        END DO
+      END DO
+\end{lstlisting}
+    \caption{After unroll-and-jam of \texttt{I} by 2.}
+  \end{subfigure}
+  \caption{Unroll-and-jam (adapted from Carr and Kennedy~\cite{carrKennedy1994}).}
+  \label{fig:unrolljam}
+\end{figure}
+
+\subsubsection{Scalar Replacement}
+
+Scalar replacement substitutes array references with scalar temporaries when the compiler can prove that the same value is reused. Since scalars are likely to be allocated to registers by the back end, the corresponding loads and stores are removed from the loop~\cite{carrKennedy1994}.
+
+Any reference that is invariant with respect to the innermost loop, and any consistent true or input dependence whose distance vector is zero in all entries except the innermost one, is amenable to scalar replacement~\cite{carrKennedy1994}. This transformation is complementary to unroll-and-jam: the latter creates reuse within the inner loop body, and the former turns that reuse into register accesses.
+
+Figure~\ref{fig:scalarrep} shows the recurrence used by Carr and Kennedy~\cite{carrKennedy1994}. The value read through \texttt{A(I-1)} was written by \texttt{A(I)} in the previous iteration, so it can be carried in the scalar \texttt{T}. The transformed loop performs one load and one store per iteration instead of two loads and one store.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[t]{0.40\linewidth}
+\begin{lstlisting}
+      DO I = 2, N
+        A(I) = A(I-1) + B(I)
+      END DO
+\end{lstlisting}
+    \caption{Original.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.45\linewidth}
+\begin{lstlisting}
+      T = A(1)
+      DO I = 2, N
+        T = T + B(I)
+        A(I) = T
+      END DO
+\end{lstlisting}
+    \caption{After scalar replacement.}
+  \end{subfigure}
+  \caption{Scalar replacement of a loop-carried true dependence~\cite{carrKennedy1994}.}
+  \label{fig:scalarrep}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\subsection{Unimodular Transformations}
+\label{sec:bg-unimodular}
+
+Interchange, reversal and skewing can be expressed in a single algebraic framework. Wolf and Lam represent each of them as a linear mapping $T$ of the iteration space, where $T$ is a \emph{unimodular} matrix, that is, a square integer matrix with determinant $\pm 1$~\cite{wolfLam1991locality}.
+
+Under this formulation, an iteration $\vec{\imath}$ is mapped to $T\vec{\imath}$, and a dependence vector $\vec{d}$ is mapped to $T\vec{d}$. The transformation is legal if and only if $T\vec{d} \succ \vec{0}$ for every dependence vector $\vec{d}$ of the nest~\cite{wolfLam1991locality}. For a two-deep nest, the three primitive transformations correspond to the following matrices:
+\begin{equation}
+  T_{\text{interchange}} = \begin{pmatrix} 0 & 1 \\ 1 & 0 \end{pmatrix}, \qquad
+  T_{\text{reversal}} = \begin{pmatrix} 1 & 0 \\ 0 & -1 \end{pmatrix}, \qquad
+  T_{\text{skew}} = \begin{pmatrix} 1 & 0 \\ f & 1 \end{pmatrix},
+\end{equation}
+where the reversal matrix reverses the inner loop and $f$ is the skew factor.
+
+The product of two unimodular matrices is also unimodular, so any sequence of these primitive transformations is itself a single unimodular transformation. As a consequence, legality can be checked once for the compound transformation rather than for each intermediate step~\cite{wolfLam1991locality}. This property is important because enabling transformations, such as skewing, may not improve the code on their own but may make a later, profitable transformation legal.
+
+Using the example of Figure~\ref{fig:skewing}, skewing followed by interchange corresponds to the matrix
+\begin{equation}
+  T = T_{\text{interchange}}\, T_{\text{skew}} =
+  \begin{pmatrix} 0 & 1 \\ 1 & 0 \end{pmatrix}
+  \begin{pmatrix} 1 & 0 \\ 1 & 1 \end{pmatrix} =
+  \begin{pmatrix} 1 & 1 \\ 1 & 0 \end{pmatrix},
+\end{equation}
+which maps the dependences $(1,-1)$ and $(0,1)$ to $(0,1)$ and $(1,0)$. Both are lexicographically positive, so the compound transformation is legal.
+
+Not all transformations fit in this framework. Fusion, distribution, strip-mining, tiling and unrolling change the number or the structure of the loops and therefore cannot be expressed as a square matrix on the original iteration space. Wolf and Lam handle tiling as a separate step applied after the unimodular transformation, while the other papers treat these transformations individually~\cite{wolfLam1991locality,mckinleyCarrTseng1996,wolfMaydanChen1996}.
+
+% ---------------------------------------------------------------------
+\subsection{Performance Factors Beyond the Cache}
+\label{sec:bg-beyond-cache}
+
+Although cache behaviour is the main focus of most of the reviewed works, two of them stress that loop transformations also affect instruction scheduling and register allocation~\cite{carrKennedy1994,wolfMaydanChen1996}. This subsection introduces the corresponding concepts.
+
+\subsubsection{Machine Balance and Loop Balance}
+
+Carr and Kennedy characterise a machine by its \emph{machine balance} $\beta_M$, the ratio between the number of words it can fetch from memory per cycle and the number of floating-point operations it can perform per cycle~\cite{carrKennedy1994}. Analogously, the \emph{loop balance} $\beta_L$ of a loop is the ratio between its number of memory references $M$ and its number of floating-point operations $F$:
+\begin{equation}
+  \beta_M = \frac{\text{max words/cycle}}{\text{max flops/cycle}}, \qquad
+  \beta_L = \frac{M}{F}.
+\end{equation}
+
+If $\beta_L > \beta_M$, the loop requests data faster than the memory system can deliver them and is said to be \emph{memory bound}. If $\beta_L < \beta_M$, the floating-point units are the bottleneck and the loop is \emph{compute bound}~\cite{carrKennedy1994}. Transformations such as unroll-and-jam and scalar replacement aim to lower $\beta_L$ towards $\beta_M$ for memory-bound loops.
+
+\subsubsection{Register Pressure and Instruction Scheduling}
+
+Transformations that increase the size of the innermost loop body, such as unrolling and fusion, expose more instruction-level parallelism but also increase the number of values that must be held in registers simultaneously. If this \emph{register pressure} exceeds the number of available registers, the back end must spill values to memory, which may negate the benefit of the transformation~\cite{carrKennedy1994,wolfMaydanChen1996}.
+
+Modern compilers schedule inner loops with \emph{software pipelining}, which overlaps the execution of consecutive iterations to keep functional units busy. Wolf et al.\ show that the best transformation for the cache is not necessarily the best for the software pipeliner, and that the two must be modelled jointly~\cite{wolfMaydanChen1996}. For instance, an interchange that yields unit-stride accesses may introduce additional loads and stores in the inner loop, which can saturate the load/store unit.
 
 
 

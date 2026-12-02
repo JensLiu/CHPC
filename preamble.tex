@@ -141,3 +141,32 @@
 \newcommand{\todo}[1]{\textcolor{codestring}{\textbf{[TODO: #1]}}}
 \newcommand{\exampleparagraph}[1]{%
   \begin{quote}\small\textbf{Template note.} #1\end{quote}}
+
+\usepackage{listings}
+\usepackage{xcolor}
+
+\lstset{
+  language=[77]Fortran,
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\bfseries\color{blue!60!black},
+  commentstyle=\itshape\color{gray},
+  columns=fullflexible,
+  keepspaces=true,
+  frame=single,
+  framesep=3pt,
+  xleftmargin=4pt,
+  xrightmargin=4pt,
+  showstringspaces=false,
+  captionpos=b,
+  morekeywords={END,MIN}
+}
+
+\lstdefinestyle{fortran}{
+  language=[77]Fortran,
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\bfseries\color{blue!60!black},
+  columns=fullflexible, keepspaces=true,
+  frame=single, framesep=3pt,
+  showstringspaces=false, captionpos=b,
+  morekeywords={END,MIN}
+}

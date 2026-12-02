@@ -1,35 +1,8 @@
 \chapter{Introduction}
 \label{chap:introduction}
 
-\section{Motivation}
-Execution order determines when a program accesses its data. A compiler can
-therefore change the opportunities for cache reuse by transforming a loop nest,
-provided that the transformed program preserves the required semantics.
-\citet{wolfLam1991locality} present a locality-oriented loop transformation
-algorithm; \citet{mckinleyCarrTseng1996} provide another foundation for examining
-locality through loop transformations.
+Achieving faster execution times has driven research at every level of computing, from processor micro-architecture to high-level software design. Between these two worlds, hardware and software, lies a deep chasm bridged mostly by the compiler, responsible for translating programming languages into machine code. And one of the widest parts of this gap is memory: processors have become far faster than the memory that feeds them, so a program's speed often depends less on how many operations it performs than on how well it uses the memory hierarchy.
 
-\exampleparagraph{The citations above illustrate narrative citations using
-\texttt{\string\citet}. A parenthetical citation can instead be written using
-\texttt{\string\citep}, as in the next paragraph.}
+The memory hierarchy is fixed by the micro-architecture: the number of cache levels, their sizes, line sizes, associativity and replacement policies are all decided in hardware, and software has no way to change them. Nevertheless, it is up to software to organize its memory accesses so that these resources are used as efficiently as possible. Doing this by hand is tedious and error-prone, and the result is tied to one specific machine, so much of this responsibility has been entrusted to the compiler.
 
-The selected literature gives a starting point for discussing locality alongside
-other optimisation concerns, including instruction scheduling and memory-operation
-costs \citep{wolfMaydanChen1996,carr1996,carrKennedy1994}.
-
-\section{Scope and research questions}
-The report can be organised around the following questions:
-\begin{enumerate}
-  \item How do the selected papers represent data reuse and locality?
-  \item Which loop transformations are considered, and how is legality checked?
-  \item How do the approaches estimate profitability and account for the target machine?
-  \item What evidence supports their conclusions, and what are their limitations?
-\end{enumerate}
-\todo{Adapt these questions to the papers you have read and the assignment brief.}
-
-\section{Report organisation}
-\Cref{chap:background} introduces notation and a simple cost model.
-\Cref{chap:literature} provides a framework for comparing the papers.
-\Cref{chap:example} demonstrates a loop transformation, and
-\cref{chap:evaluation} outlines an evaluation methodology.
-\Cref{chap:conclusion} is reserved for the final synthesis.
+This summary focuses on compiler optimizations based on loop transformations, which reorder computations to exploit spatial and temporal locality of \textbf{data caches}, reducing cache misses and therefore execution time. It first presents the basic transformations, such as loop interchange, reversal, fusion and distribution, and then builds on them to cover more holistic approaches: cost models that decide which transformations to apply and how to combine them, and frameworks that unify them with tiling.
