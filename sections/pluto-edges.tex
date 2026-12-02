@@ -1,0 +1,64 @@
+\subsection{Which write supplies the read?}
+A flow dependence connects a write to a read that consumes its value.
+An antidependence orders a read before a later overwrite, and an output
+dependence orders conflicting writes. All three can constrain a legal
+reordering. A statement is a vertex of the dependence multigraph;
+each edge represents a relation between executions of its endpoints.
+Several reference pairs may induce distinct edges between the same two
+vertices. Dependence analysis supplies these relations to PLuTo.
+
+Fix the read of $A[i]$ at $s_1(i,j)$. For a candidate write at
+$s_1(i',j')$, impose the following conditions in order.
+\begin{align*}
+ \text{same element}\quad &i'=i,\\
+ \text{earlier write in that row}\quad &j'<j,\\
+ \text{no intervening write}\quad
+   &\nexists\,j_u\in\Z:\ j'<j_u<j\\
+   &\iff j=j'+1 \qquad\text{given }j'<j .
+\end{align*}
+The last equivalence uses integrality: if $j\ge j'+2$, the instance at
+$j'+1$ writes the same element. Thus the distance one comes from the
+execution order and the intervening writes. The subscript $A[i]$ alone
+contains no condition on $j$.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l l Y@{}}
+\toprule
+Edge & Source--sink pair & Reason\\
+\midrule
+$s_1\to s_1$ (flow) & $(i,j)\to(i,j+1)$ & Consecutive updates, $0\le j<M-1$.\\
+$s_1\to s_2$ (flow) & $(i,M-1)\to i$ & Both read occurrences in $s_2$ see the final update.\\
+$s_2\to s_3$ (anti) & $i\to i$ & Both reads in $s_2$ precede the overwrite in $s_3$.\\
+\bottomrule
+\end{tabularx}
+\end{center}
+The table gives selected edges. For example, $s_3$ also reads the value
+written by the final $s_1$. Two read occurrences can induce two reference
+edges with the same set of source--sink iteration pairs.
+
+\textbf{Static edge versus dynamic dependence.}
+For $e:s_1\to s_1$, the relation for the flow edge is
+\begin{equation}
+ P_e=\{((i,j),(i,j+1)):0\le i<N,\ 0\le j<M-1\}
+ \subseteq D_1\times D_1 .
+ \label{eq:pluto-pairs}
+\end{equation}
+At $N=2,M=3$, $|P_e|=2(3-1)=4$. One of its points is
+$((1,0),(1,1))$, the particular write and read of $A[1]$.
+At $M=1$ the self-edge relation is empty, while the edge to $s_2$ still
+has its producer at $j=0$.
+
+\textbf{Producer map.} When the source is uniquely determined by the
+target, write $\mathbf s=h_e(\mathbf t)$.
+Here $h_{11}(i,j)=(i,j-1)$ for $j\ge1$ and
+$h_{12}(i)=(i,M-1)$. Substitution in $P_e$ eliminates the source
+coordinates. A target's iteration domain can therefore have a different
+dimension from that of its producer.
+
+To construct a relation as inequalities, concatenate the source and
+target domains, then add access and flow constraints. For $P_{11}$,
+start with $(i',j',i,j)\in D_1\times D_1$ and append the rows
+$i-i'=0$ and $j-j'-1=0$. Each equality $g=0$ can be stored as
+the pair $g\ge0,-g\ge0$. The two points $(1,0)$ and $(1,1)$ here are
+iterations; the single point $(1,0,1,1)$ is their dependence in the
+four-dimensional product space \citep[Sec.~2.1]{bondhugula2008}.

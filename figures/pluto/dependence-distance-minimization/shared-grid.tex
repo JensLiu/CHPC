@@ -1,0 +1,21 @@
+% Iteration points
+\foreach \i in {0,...,4}
+    \foreach \j in {0,...,4}
+        \fill[gray!65] (\i,\j)
+            circle (1.5pt);
+
+% Coordinate axes
+\draw[->] (-0.4,-0.4) -- (4.7,-0.4)
+    node[right] {$i$};
+\draw[->] (-0.4,-0.4) -- (-0.4,4.7)
+    node[above] {$j$};
+
+% Dynamic dependence
+\fill (1,2) circle (2.5pt);
+\fill (2,2) circle (2.5pt);
+
+\draw[->,very thick,orange!85!black]
+    (1,2) -- (2,2);
+
+\node[below] at (1,2) {$\mathbf{s}$};
+\node[below] at (2,2) {$\mathbf{t}$};

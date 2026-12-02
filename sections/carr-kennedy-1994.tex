@@ -2,334 +2,7 @@
 \label{chap:ck94}
 
 % Paper-specific labels: chap:/sec:/eq:/lst:/fig:ck94-<topic>.
-\section{Array References}
-\label{sec:ck94-array-references}
-
-We distinguish between a \textbf{static} array reference and
-an \textbf{execution} of an array reference.
-
-A \textbf{static reference} maps an iteration vector (a point in the
-iteration space) to an array element. With $n$ enclosing loops and $r$
-array dimensions, we write
-\begin{equation}
-  u: \mathbf{I} \in \mathbb{Z}^{n} \longmapsto
-  A[f_{1}(\mathbf{I})]\cdots[f_{r}(\mathbf{I})].
-  \label{eq:ck94-static-reference}
-\end{equation}
-For a two-dimensional array, this becomes
-$(i,j) \mapsto A[f_{1}(i,j)][f_{2}(i,j)]$.
-
-Let $\mathbb{M}$ denote the set of static memory references, so
-$u \in \mathbb{M}$.
-
-It can be expressed in a more compressed form as a \textbf{matrix
-transformation}.
-\todo{define matrix transformation}
-
-A \textbf{dynamic execution} of a reference is obtained giving the concrete value of the
-index vector.
-For example, when $i=1, j=2$, the dynamic execution of $u \coloneqq A[i][j]$ is
-$A[1][2]$, mathematically, it is denoted as $u@(1,2)$.
-
-\subsection{Variant and Invariant References}
-
-A \textbf{single induction variable (SIV) subscript} reference contains
-at most one loop induction variable in each subscript position.
-
-\textbf{Variant} and \textbf{invariant} memory refereces are subtypes of SIV
-subscript memory references. They are the most prominent types of references
-\cite{carrKennedy1994}.
-
-Their dependencies can be easily constructed and their distance vectors can
-be found using \cref{eq:ck94-unrolled-distance}, which can be used as part of
-the objective function in optimisaing loop balance.
-
-A loop nest is denoted as $\Lambda=(\lambda_1,\ldots,\lambda_N)$, where
-$\lambda_r$ is the loop at nesting level $1 \le r \le N$, numbered
-from outermost ($\lambda_1$) to innermost ($\lambda_N$). When its
-induction-variable names are distinct, let $\operatorname{IV}(\Lambda)$ be
-their set and define
-$\ell_{\Lambda}:\operatorname{IV}(\Lambda)\to\{1,\ldots,N\}$ by
-$\ell_{\Lambda}(x)=r$ if $x$ is the induction variable of $\lambda_r$.
-The mapping is local to $\Lambda$: the same name can denote a different level
-in another nest. Thus a loop named by its induction variable $x$ is
-$\lambda_{\ell_{\Lambda}(x)}$; subscripts on $\lambda$ always denote nesting levels.
-
-\begin{lstlisting}[label={lst:ck94-variant-invariant-references},
-language=C,caption={Loop Variant and Invariant References.}]
-for (int i = 0; i < N; i++) {
-  for (int j = 0; j < N; j++) {
-      A[i][j] = B[i] * C[j];
-  }
-}
-\end{lstlisting}
-
-
-In \cref{lst:ck94-variant-invariant-references},
-$\ell_{\Lambda}(i)=1$ and $\ell_{\Lambda}(j)=2$. Thus $B[i]$ is invariant
-with respect to $\lambda_{\ell_{\Lambda}(j)}=\lambda_2$, while $C[j]$ is
-invariant with respect to $\lambda_{\ell_{\Lambda}(i)}=\lambda_1$.
-
-If a specific reference $v$ is invariant w.r.t. a loop $\lambda_{i}$, then
-$\lambda_{i}$ is $v$-invariant.
-
-If there exsists any reference that is invariant w.r.t a loop $\lambda_{i}$,
-$\lambda_{i}$ is reference-invariant.
-
-So $\lambda_1$ is $C[j]$-invariant and $\lambda_2$ is
-$B[i]$-invariant. Both $\lambda_1$ and $\lambda_2$ are reference-invariant.
-
-\section{Reference Dependency Representation}
-Here we concern only about two memory references that accesses the
-\textbf{same memory location}.
-
-For \textbf{two references $u$ and $v$ contained in $n$ common loops}, seperate
-executions of these references can be described with an \textit{iteration
-vector}
-$\mathbf{I} \in \mathbb{Z}^{n}$.
-
-\subsection{Distance Vector}
-Suppose executions $u@(\mathbf{I}_{u})$ and $v@(\mathbf{I}_{v})$
-access the same element. Their \textbf{distance vector} (from $u$ to $v$) is
-\begin{equation}
-  \mathbf{d}_{u\to v} = \mathbf{I}_{v} - \mathbf{I}_{u}.
-  \label{eq:ck94-distance-vector}
-\end{equation}
-
-
-Here, $u$ and $v$ must reference the same array, we do \textbf{not}
-consider references to two different arrays because they do not reult benefits
-in cache hit.
-
-Note that even for two references with deterministic iteration index to memory
-address functions, the distance vector may not be unique.
-
-In \cref{lst:ck94-nonunique-distance}, we have $u \coloneqq A[2 \cdot i]$ and $v \coloneqq
-A[i]$. The distance vectors of $u \rightarrow v$ dependency forms a set
-% This is an instance of a definition for one example, so leave it unnumbered.
-\[
-\mathcal{D}_{u \rightarrow v}
-= \{(i): 0 \le i < N,\; 2i < N\}.
-\]
-Here the write $u$ occurs at iteration $i$ and the matching read $v$ at
-iteration $2i$; both iterations must be within the loop bounds.
-
-\begin{lstlisting}[label={lst:ck94-nonunique-distance},
-language=C, caption={Non-unique Distance Vector Example}]
-for (int i = 0; i < N; i++) {
-  A[i * 2] /* u */  = /* ... */;
-  /* ... */         = A[i] /* v */;
-}
-\end{lstlisting}
-
-In general, for any dependency execution $u \rightarrow v$, the set of
-dependency vector is defined as
-\begin{equation}
-\mathcal{D}_{u \rightarrow v}
-  = \{\mathbf{I}_{v} - \mathbf{I}_{u}:
-  u@(\mathbf{I}_{u}) = v@(\mathbf{I}_{v})\}.
-  \label{eq:ck94-distance-vector-set}
-\end{equation}
-
-By \cref{eq:ck94-distance-vector}, the dependence vectors between two references
-can be calculated either way.
-\[
-\mathbf{d}_{u \rightarrow v}= - \mathbf{d}_{v \rightarrow u}
-\]
-
-Hence we cannot be sure about that \textit{without a iteration order}
-for two references, e.g. a write reference $W$ and a read reference $R$,
-whether this is a WAR or RAW dependency.
-
-In a \textbf{normalised sequential loop nest}, iterations execute in
-lexicographic order. With the destination-minus-origin convention of
-\cref{eq:ck94-distance-vector}, this gives
-\begin{equation}
-  \begin{cases}
-    u \rightarrow v &\text{if } \mathbf{d}_{u\to v} \succ_{\mathrm{lex}} \mathbf{0}, \\
-    v \rightarrow u &\text{if } \mathbf{d}_{u\to v} \prec_{\mathrm{lex}} \mathbf{0}, \\
-    \text{inspect statement order} &\text{if } \mathbf{d}_{u\to v} = \mathbf{0}.
-  \end{cases}
-  \label{eq:ck94-dependence-order}
-\end{equation}
-The first nonzero component of $(0,0,-1,1)$ is negative, so the
-inter-iteration ordering is $R\rightarrow W$ if this vector was computed
-as $\mathbf{d}_{W\to R}$. The access types alone do not establish RAW.
-
-When $\left(\mathbf{d}_{u \rightarrow v}\right)_{i} = 0$, we say that the edge
-$e = \left\langle u, v \right\rangle$ is invariant w.r.t. loop $\lambda_{i}$,
-denoted as
-\[
-  Invar(e, \lambda_{i})
-\]
-
-\subsection{Direction Vector}
-The direction vector $\mathbf{D}$ can be a more compressed (but lossy) representation of the
-distance vector set $\mathcal{D}$.
-\begin{equation}
-  \label{eq:ck94-direction-vector}
-\mathbf{D}_{i}=
-\begin{dcases}
-  \ge & \text{if } \forall \mathbf{d} \in \mathcal{D}: d_{i} \ge 0 \\
-  > & \text{if } \forall \mathbf{d} \in \mathcal{D}: d_{i} > 0 \\
-  = & \text{if } \forall \mathbf{d} \in \mathcal{D}: d_{i} = 0 \\
-  < & \text{if } \forall \mathbf{d} \in \mathcal{D}: d_{i} < 0 \\
-  \le & \text{if } \forall \mathbf{d} \in \mathcal{D}: d_{i} \le 0 \\
-  \neq & \text{if } \forall \mathbf{d} \in \mathcal{D}: d_{i} \neq 0 \\
-  * & \text{otherwise}
-\end{dcases}
-=
-\begin{dcases}
-  \ge & \text{if } \forall \mathbf{I}_{u}^{*}, \mathbf{I}_{v}^{*}:
-  \mathbf{I_{v}}^{*}_{i} \ge \mathbf{I_{u}}^{*}_{i} \\
-  > & \text{if } \forall \mathbf{I}_{u}^{*}, \mathbf{I}_{v}^{*}:
-  \mathbf{I_{v}}^{*}_{i} > \mathbf{I_{u}}^{*}_{i} \\
-  = & \text{if } \forall \mathbf{I}_{u}^{*}, \mathbf{I}_{v}^{*}:
-  \mathbf{I_{v}}^{*}_{i} = \mathbf{I_{u}}^{*}_{i} \\
-  < & \text{if } \forall \mathbf{I}_{u}^{*}, \mathbf{I}_{v}^{*}:
-  \mathbf{I_{v}}^{*}_{i} < \mathbf{I_{u}}^{*}_{i} \\
-  \le & \text{if } \forall \mathbf{I}_{u}^{*}, \mathbf{I}_{v}^{*}:
-  \mathbf{I_{v}}^{*}_{i} \le \mathbf{I_{u}}^{*}_{i} \\
-  \neq & \text{if } \forall \mathbf{I}_{u}^{*}, \mathbf{I}_{v}^{*}:
-  \mathbf{I_{v}}^{*}_{i} \neq \mathbf{I_{u}}^{*}_{i} \\
-  * & \text{otherwise}
-\end{dcases}
-\end{equation}
-So we can have $\mathbf{D}_{u \rightarrow v} = \langle \ge \rangle$.
-
-\subsection{Carrier Loop}
-The \textbf{\textit{carrier loop} of this dependency instance} is the loop
-corresponds to the \textbf{first non-zero component} of the distance vector
-$\mathbf{d}$.
-
-For example, assume the loop nest has induction variables
-$\langle i,j,k\rangle$ at levels $\langle 1,2,3\rangle$.
-If $u@\mathbf{I_{u}}_{p} = v@\mathbf{I_{v}}_{q}$, and
-\[
-\mathbf{I_{v}}_{q} - \mathbf{I_{u}}_{p} = <0,
-\underbrace{-1}_{\text{first }\ne 0}, 1>
-\]
-then loop $\lambda_2$ (whose induction variable is $j$)
-is the carrier loop of this specific instace of the dependency $u \rightarrow v$.
-There is nothing preventing us to construct the dependency where
-$\mathcal{D}_{u \rightarrow v} = \{(0,1,0),(1,0,0)\}$ where both loops
-(i.e. $\lambda_1$ and $\lambda_2$) are the carrier loops for some instances
-of $u \rightarrow v$.
-
-The \textbf{threashold} for a carried dependence is the value of the first non-zero entry
-of that distance vector. The \textbf{minimum threshold} is the \textbf{minimum
-possitive} threashold.
-
-If for a dependency, the threashold is constant throughout execution, this
-dependency has \textbf{constant threashold}, and such dependency is a
-\textbf{constant dependency}. In
-\cref{lst:ck94-nonunique-distance}, the threshold is not constant; however,
-for references $A[i]$ and $A[i+c]$, the threshold is constant (equals to $c$).
-In \cite{carrKennedy1994}, only constant dependencies are considered.
-
-
-% We need to distinguish between thhe oridnaly \textbf{computation/dataflow
-% dependency} and \textbf{memory dependency between array references}, since in
-% the conrext of data cache optimisation, we care only about cache hit, which has
-% the same or adjacent memeory location.
-
-% \begin{lstlisting}[language=C,caption={Memory references in a loop nest.},
-%   label={lst:mem-dep-ex-1}]
-%   for (int i = 1; i < N; i++) {
-%     for (int j = 0; j < N; j++) {
-%         A[i][j] /* ref W_A */ = 1 + B[i-1][j]; /* ref R_B  */
-%         C[i][j] /* ref W_C */ = 2 * A[i][j]  ; /* ref R_A1 */
-%         D[i][j] /* ref W_D */ =     A[i][j-1]; /* ref R_A2 */
-%     }
-%   }
-% \end{lstlisting}
-%
-% In \Cref{lst:mem-dep-ex-1}, although we have the following dataflow dependencies,
-% they do not reference the same memory location.
-% \[
-% R_{B} \xrightarrow[\text{add}]{\text{dataflow}} W_A \quad
-% R_{A_{1}} \xrightarrow[\text{multiply}]{\text{dataflow}} W_{C} \quad
-% R_{A_{2}} \xrightarrow[\text{assign}]{\text{dataflow}} W_{D}
-% \]
-%
-% It is important to note that $R_{B} \xrightarrow{\text{dataflow}}
-% W_A$ means "at iteration $(i,j)$, memory location $R_B@(i-1,j)$ is read". It
-% \textbf{does not} mean that "iteration $(i,j)$ read the value produced by
-% iteration", since $B$ is never produced within this loop net.
-%
-% On the contrary, in the same iteration, we have the following memory
-% dependencies to the same memory location.
-% \[
-% \begin{aligned}
-% &W_A \xrightarrow{\mathbf{d}(0,0)}R_{A_{1}} \\
-% &W_A \xrightarrow{\mathbf{d}(0,1)}R_{A_{2}} \\
-% &R_{A_{1}} \xrightarrow{\mathbf{d}(0,1)}R_{A_{2}}
-% \end{aligned}
-% \]
-
-% the \textbf{same memory address}.
-% \begin{lstlisting}[language=C]
-% for (int i = 1; i < M; i++) {
-%   for (int j = 1; i < N - 2; j++) { /* assume boundaries are handled correctly */
-%     a[i][j]     /* W1 */ = A[i-1][j+1]; /* A1 */
-%     A[i-1][j+2] /* W2 */ = A[i][j-1]  ; /* A2 */
-%   }
-% }
-% \end{lstlisting}
-%
-% For example, in \todo{listing}, we solve for
-% iterations $(i, j)$ that accesses the same location $A[p][q]$.
-% \begin{table}[htbp]
-% \centering
-% \begin{tabular}{lcc}
-% \hline
-% \textbf{Reference} & \textbf{Address equation} & \textbf{Execution accessing $A[p][q]$} \\
-% \hline
-% \texttt{W1} & $(i, j) = (p, q)$ & $(p, q)$ \\
-% \texttt{R1} & $(i - 1, j + 1) = (p, q)$ & $(p + 1, q - 1)$ \\
-% \texttt{W2} & $(i - 1, j + 2) = (p, q)$ & $(p + 1, q - 2)$ \\
-% \texttt{R2} & $(i, j - 1) = (p, q)$ & $(p, q + 1)$ \\
-% \hline
-% \end{tabular}
-% \caption{Reference addresses and corresponding execution access equations.}
-% \label{tab:reference_equations}
-% \end{table}
-%
-% In \Cref{tab:reference_equations}
-%
-% The distance vector is defined as the difference between the read index (sink) and
-% the write index (source).
-% \[
-% \begin{aligned}
-% &\mathbf{i_{\text{sink}}} = \mathbf{i_{\text{source}}} + \mathbf{d} \\
-% &\mathbf{i_{\text{read}}} = \mathbf{i_{\text{write}}} + \mathbf{d}
-% \end{aligned}
-% \]
-%
-% For references $R_{A_{2}}$ and $W_{A}$
-%
-% % Note that in iteration $(\hat{i}, \hat{j}-1)$, we write to location
-% % $A[\hat{i}][\hat{j}-1]$ by reference $W_A \coloneqq A[i][j]$, and in
-% % iteration $(\hat{i}, \hat{j})$, we read from \textbf{the same memory location}
-% % $A[\hat{i}][\hat{j}-1]$ by refenrence
-% % $R_{A_{2}} \coloneqq A[i][j-1]$. Hence we have the dependece.
-% % $W_A \rightarrow R_{A_{2}}$
-%
-%
-%
-%
-% \todo{Review this}
-% We still keep the read-after-read dependence $R_{A_{1}}
-% \xrightarrow{\mathbf{d}(0,1)}R_{A_{2}}$, treating $R_{A_{1}}$ as the source and
-% $R_{A_{2}}$ as the sink. \todo{Why do Carr and Kennedy keep this?}
-%
-% Note that the distance victor for $W_A \xrightarrow{\mathbf{d}(0,0)}R_{A_{1}}$
-% is $\mathbf{0}$, and we call this dependence \textbf{loop-independent}
-% dependency, while the previous two are called loop-dependent dependencies.
-%
-% For loop-ependent dependencies, the \textbf{carrier loop} is the
-% \textbf{first non-zero component} of its distancevector $\mathbf{d}$. \todo{add
-% intuition and examples}
+\todo{Phrase this pointer: array-reference and dependence notation is in \cref{chap:bg}.}
 
 \section{Dependence Analysis}
 \label{sec:ck94-dependence-analysis}
@@ -348,10 +21,10 @@ for (int i = 0; i < N; i++) {
     A[i][j] /* W0 */ = A[i-2][j] /* R0 */;
   }
 }
-\end{lstlisting}
-  \end{minipage}%
-  \hfill
-  \begin{minipage}[t]{0.35\textwidth}
+  \end{lstlisting}
+\end{minipage}%
+\hfill
+\begin{minipage}[t]{0.35\textwidth}
 \begin{lstlisting}[language=C, basicstyle=\ttfamily\scriptsize,
   caption={Unrolled},
   label={lst:ck94-unroll-expanded}]
@@ -367,9 +40,9 @@ for (int i = 0; i < N; i += 3) { /* k=3 */
   }
 }
 \end{lstlisting}
-  \end{minipage}%
-  \hfill
-  \begin{minipage}[t]{0.31\textwidth}
+\end{minipage}%
+\hfill
+\begin{minipage}[t]{0.31\textwidth}
 \begin{lstlisting}[language=C, basicstyle=\ttfamily\scriptsize,
   caption={Unroll-and-Jam ($k = 3$)},
   label={lst:ck94-unroll-jammed}]
@@ -381,7 +54,7 @@ for (int i = 0; i < N; i += 3) { /* k=3 */
   }
 }
 \end{lstlisting}
-  \end{minipage}
+\end{minipage}
 \end{figure}
 
 \subsection{General Case}
@@ -391,10 +64,10 @@ loop $\lambda_1$ (induction variable $i$) and inner loop $\lambda_2$
 (induction variable $j$) can be expressed as
 % Coordinates and calculations for this worked example stay unnumbered.
 \[
-\begin{aligned}
+  \begin{aligned}
 &I_{1} = 3x &\quad \forall 0 \le x < \left\lceil \frac{N}{3} \right\rceil \\
 &I_{2} = y &\quad \forall 0 \le y < N
-\end{aligned}
+  \end{aligned}
 \]
 We collect the read set $R=\{R_{1},R_{2},R_{3}\}$ and write set
 $W=\{W_{1},W_{2},W_{3}\}$. Boundary iterations require a remainder loop
@@ -404,17 +77,17 @@ To analyse the read-write dependency, for $\langle R_{i}, W_{j} \rangle$ pair,
 we solve the equation where they point to the same memory address. For example,
 for $\langle R_{1}, W_{2} \rangle$, we solve for equations
 \[
-\begin{dcases}
-  3 x_{R_{1}} - 2 &= 3 x_{W_{2}} + 1 \\
-  y_{R_{1}} &= y_{W_{2}}
-\end{dcases}
-\implies
-\begin{dcases}
-  x_{R_{1}} - x_{W_{2}} &= 1 \\
-  y_{R_{1}} - y_{W_{2}} &= 0
-\end{dcases}
-\implies
-\mathbf{d}_{W_{2} \rightarrow R_{1}} = \langle 1, 0 \rangle.
+  \begin{dcases}
+    3 x_{R_{1}} - 2 &= 3 x_{W_{2}} + 1 \\
+    y_{R_{1}} &= y_{W_{2}}
+  \end{dcases}
+  \implies
+  \begin{dcases}
+    x_{R_{1}} - x_{W_{2}} &= 1 \\
+    y_{R_{1}} - y_{W_{2}} &= 0
+  \end{dcases}
+  \implies
+  \mathbf{d}_{W_{2} \rightarrow R_{1}} = \langle 1, 0 \rangle.
 \]
 Thus $W_{2}$ writes the location read by $R_{1}$ in a later outer
 iteration (provided both iterations are in range).
@@ -422,17 +95,17 @@ iteration (provided both iterations are in range).
 However, when we try to solve the dependency $\langle W_{1}, R_{2} \rangle$, we
 have
 \[
-\begin{dcases}
-  3 x_{W_{1}} &= 3 x_{R_{2}} - 1 \\
-  y_{W_{1}} &= y_{R_{2}}
-\end{dcases}
-\implies
-\begin{dcases}
-  x_{W_{1}} - x_{R_{2}} &= \frac{1}{3} \\
-  y_{W_{1}} - y_{R_{2}} &= 0
-\end{dcases}
-\implies
-\mathbf{d}_{W_{1} \rightarrow R_{2}} = \left\langle \frac{1}{3}, 0 \right\rangle
+  \begin{dcases}
+    3 x_{W_{1}} &= 3 x_{R_{2}} - 1 \\
+    y_{W_{1}} &= y_{R_{2}}
+  \end{dcases}
+  \implies
+  \begin{dcases}
+    x_{W_{1}} - x_{R_{2}} &= \frac{1}{3} \\
+    y_{W_{1}} - y_{R_{2}} &= 0
+  \end{dcases}
+  \implies
+  \mathbf{d}_{W_{1} \rightarrow R_{2}} = \left\langle \frac{1}{3}, 0 \right\rangle
 \]
 Which means we cannot find a valid (integral) iteration distance in which
 references $W_{1}$ and $R_{2}$ access the same memory address. So there's no
@@ -447,6 +120,18 @@ solution above is not a valid pair of iterations.
 \subsection{Unroll-and-Jam: Single Induction Variable Subscript References}
 \label{sec:ck94-siv-dependences}
 
+A \textbf{single induction variable (SIV) subscript} reference contains
+at most one loop induction variable in each subscript position.
+
+\textbf{Variant} and \textbf{invariant} memory refereces are subtypes of SIV
+subscript memory references. They are the most prominent types of references
+\cite{carrKennedy1994}.
+
+Their dependencies can be easily constructed and their distance vectors can
+be found using \cref{eq:ck94-unrolled-distance}, which can be used as part of
+the objective function in optimisaing loop balance.
+
+
 In this section, we discuss special dependencies \textbf{generated by
 unroll-and-jam} from references with SIV subscripts.
 
@@ -455,7 +140,7 @@ $G' = (V', E')$ can be computed from the original graph $G = (V,E)$.
 
 Each vertex has $X_i$ copies, indexed from $0$ to $X_i-1$.
 \[
-\forall v \in V: \left\{v_{0}, \dots, v_{X_i-1}\right\} \subset V'.
+  \forall v \in V: \left\{v_{0}, \dots, v_{X_i-1}\right\} \subset V'.
 \]
 
 The dependencies (edges) are handled differently depending on whether
@@ -470,11 +155,11 @@ component (corresponding to the $i$-th loop) is $\mathbf{d}_{i}(e)$. Then
 \]
 where
 \[
-e_{m} = \left\langle v_{m}, w_{f(m;e,X_{i})} \right\rangle
+  e_{m} = \left\langle v_{m}, w_{f(m;e,X_{i})} \right\rangle
 \]
-\begin{equation}
+\begin{equation*}
   f(m;e,X_{i}) = \left(m + \mathbf{d}_{i}(e)\right) \bmod X_{i}
-\end{equation}
+\end{equation*}
 where $X_{i}$ is the number of loop bodies of loop $\lambda_{i}$ after
 unrolling.
 
@@ -508,11 +193,11 @@ for a source $v_{m}$, its matching sink
 $w_{f(m)}$ occours in later iterations instead of the same iteration.
 
 \begin{equation}
-    \mathbf{d}_{i}(e_{m}) = 0
-    % \xLeftrightarrow{\text{only in case 2}} \;
-    \iff
-    \left(f(m; e, X_{i}) \ge m\right) \land \left(\left\lfloor
-    \frac{\mathbf{d}_{i}(e)}{X_{i}} \right\rfloor = 0 \right)
+  \mathbf{d}_{i}(e_{m}) = 0
+  % \xLeftrightarrow{\text{only in case 2}} \;
+  \iff
+  \left(f(m; e, X_{i}) \ge m\right) \land \left(\left\lfloor
+  \frac{\mathbf{d}_{i}(e)}{X_{i}} \right\rfloor = 0 \right)
   \label{eq:ck94-zero-distance-criterion}
 \end{equation}
 
@@ -528,7 +213,7 @@ From \cref{eq:ck94-zero-distance-criterion,eq:ck94-distance-below-factor}, if
 given $0 \le \mathbf{d}_{i}(e) < X_{i}$, we have
 \begin{equation}
   \mathbf{d}_{i}(e_{m}) = 0 \iff f(m; e, X_{i}) \ge m
-    \label{eq:ck94-zero-distance-no-wrap}
+  \label{eq:ck94-zero-distance-no-wrap}
 \end{equation}
 
 Given $0 \le \mathbf{d}_{i}(e) < X_{i}$, we can prove that
@@ -611,10 +296,10 @@ for (int i = 0; i < N; i++) {
     }
   }
 }
-\end{lstlisting}
-  \end{minipage}%
-  \hfill
-  \begin{minipage}[t]{0.48\textwidth}
+  \end{lstlisting}
+\end{minipage}%
+\hfill
+\begin{minipage}[t]{0.48\textwidth}
 \begin{lstlisting}[language=C,
   caption={Unrolled},
   label={lst:ck94-invariant-unrolled}]
@@ -627,9 +312,9 @@ for (int i = 0; i < N; i++) {
   }
 }
 \end{lstlisting}
-  \end{minipage}
-  \caption{Invariant Consistent Reference Example}
-  \label{fig:ck94-invariant-unroll}
+\end{minipage}
+\caption{Invariant Consistent Reference Example}
+\label{fig:ck94-invariant-unroll}
 \end{figure}
 
 For example, reference $R_{0}$ in \cref{lst:ck94-invariant-original} is invariant
@@ -666,7 +351,7 @@ It becomes problematic when, after replication, the \textbf{outermost non-zero} 
   &\exists \mathbf{d}, \mathbf{d}^{\prime} \in \mathcal{D}_{R_{1}\rightarrow
   R_{2}}&&:
   \mathbf{d}_{l} = 0 \land \mathbf{d}^{\prime}_{l} \neq 0
-  \end{aligned}
+\end{aligned}
 \]
 
 This would \textbf{change the carrying loop} when $\mathbf{d}_{l} = 0$.
@@ -694,7 +379,7 @@ optimising to cache hit.
 
 
 \textit{To generalise the unrolling factor $k$, we use \textbf{$X_{i}$} to express the unroll
-factor at the $i$-th outer loop. In simple examples where we only unroll one
+  factor at the $i$-th outer loop. In simple examples where we only unroll one
 loop, $k$ is used.}
 
 \subsection{Safety}
@@ -742,23 +427,22 @@ dependence is generated that prevents fusion of the inner $n-k$ loops. Also,
 
 \textbf{Machine Balance} is a compile-time constant defined by the target
 architecture.
-\begin{equation}
-  \label{eq:ck94-machine-balance}
-\beta_{M} = \frac{M_{M}}{F_{M}}
-\end{equation}
+\begin{equation*}
+  \beta_{M} = \frac{M_{M}}{F_{M}}
+\end{equation*}
 Where $M_{M}$ is the rate of fetching data from memeory
 % These units explain a model parameter; the model itself is numbered.
 \[
-M_{M} = \frac{\text{max words}}{\text{cycle}}
+  M_{M} = \frac{\text{max words}}{\text{cycle}}
 \]
 and $F_{M}$ is the aate of floating-point operations can be performed
 \[
-F_{M} = \frac{\text{max flops}}{\text{cycle}}
+  F_{M} = \frac{\text{max flops}}{\text{cycle}}
 \]
 \textbf{Loop Balance} is determined at compile time for a specific loop
 \begin{equation}
   \label{eq:ck94-loop-balance}
-\beta_{L} = \frac{M}{F}
+  \beta_{L} = \frac{M}{F}
 \end{equation}
 where $M$ is the number of memory references and $F$ is the number of
 floating-point operations.
@@ -771,23 +455,23 @@ The objective of this optimisation is to find two outer loops $\lambda_{j},
 corresponding unroll factors that
 minimises loop balance while respecting the available register count.
 
-\textbf{Objective function.} Minimise memory operations per floating-point
-operation, subject to the register constraint:
+\textbf{Objective function.} Minimise the loop balance defined in
+\cref{eq:ck94-loop-balance}, subject to the register constraint:
 % \begin{equation}
 %   \min_{X_i,X_j}\;\beta_L(X_i,X_j)
 %   = \min_{X_i,X_j}\;\frac{M(X_i,X_j)}{F(X_i,X_j)}.
 % \end{equation}
-\begin{equation}
+\begin{equation*}
   \min_{X_i}\;\beta_L(X_i)
   = \min_{X_i}\;\frac{M(X_i)}{F(X_i)}.
-\end{equation}
+\end{equation*}
 
 \textbf{Register constraint.}
-\begin{equation}
+\begin{equation*}
   % R(X_{i}, X_{j}) \le R_{\text{arch}}
   R(X_{i}) \le R_{\text{arch}}
   % \label{eq:}
-\end{equation}
+\end{equation*}
 
 Unroll-and-jam together with scalar replacement can reduce memory access.
 However, using scalar replacement will introduce intermediate registers, hence
@@ -849,19 +533,19 @@ V^{C}_r, V^{I}_r\}$. \cite{carrPhd} added $\{V^{C}_w, V^{I}_w\}$}
 \subsection{Non-dependent References}
 For references without incoming consistent dependencies, unrolling always
 introduces memeory access, hence the total memory accesses after unrolling is
-\begin{equation}
+\begin{equation*}
   M^{\varnothing}(\mathbf{X}) = \sum_{v \in V^{\varnothing}}
   \left(\prod_{1 \le i < N} X_{i} \right)
-\end{equation}
+\end{equation*}
 
 For a specific loop $\lambda_{i}$, unrolling it have memory accesses
-\begin{equation}
+\begin{equation*}
   \begin{aligned}
     M^{\varnothing}(X_{i}; \lambda_{i}) &= \sum_{v \in V^{\varnothing}} X_{i} \\
-    &= \left| V^{\varnothing} \right| X_{i} \\
-    &= a_{0} X_{i}
+                                        &= \left| V^{\varnothing} \right| X_{i} \\
+                                        &= a_{0} X_{i}
   \end{aligned}
-\end{equation}
+\end{equation*}
 
 \subsection{Variant References}
 $V^{C}_{r}$ is of particular interest of \textbf{scalar replacement},
@@ -903,7 +587,7 @@ memory references \textbf{removed by scalar replacement} is calculated as
 % \cite{carrKennedy1994}}
 \begin{equation}
   \sum_{v \in V^{C}_{r}} \left(\prod_{1 \le i < N}
-    \left(X_{i} - \mathbf{d}_{i}(e(v))\right)^{+}\right)
+  \left(X_{i} - \mathbf{d}_{i}(e(v))\right)^{+}\right)
   \label{eq:ck94-removed-variant-references}
 \end{equation}
 
@@ -914,55 +598,54 @@ through \(e\) by the modeled scalar replacement under the chosen unroll factors.
 
 \[
   \exists \lambda_{i}: X_i\le d_i(e)
-\implies (X_i-d_i(e))^+=0
-\implies \prod_{1 \le j < N}(X_j-d_j(e))^+=0.
+  \implies (X_i-d_i(e))^+=0
+  \implies \prod_{1 \le j < N}(X_j-d_j(e))^+=0.
 \]
 
 \textit{Since we need the two references to be \textbf{reachable in any dimensions}, as
-long as in one dimension, it is not reachable, the two references are irrechable
+  long as in one dimension, it is not reachable, the two references are irrechable
 through the distance vector $\mathbf{d}(e)$.}
 
 The total number of memory references \textbf{before scalar replacement} is
 calculated as
-\begin{equation}
+\begin{equation*}
   \sum_{v \in V^{C}_{r}} \left(\prod_{1 \le i < N} X_{i}\right)
-  \label{eq:ck94-variant-references-before-replacement}
-\end{equation}
+\end{equation*}
 
 With  total number of memory references \textbf{after scalar replacement} is
 calculated as
-\begin{equation}
+\begin{equation*}
   M^{C}_{r}(\mathbf{X}) =
   \sum_{v \in V^{C}_{r}} \left(
-  \prod_{1 \le i < N} X_{i} \; - \;
-  \prod_{1 \le i < N} \left( X_{i} - \mathbf{d}_{i}(e(v))\right)^{+}
+    \prod_{1 \le i < N} X_{i} \; - \;
+    \prod_{1 \le i < N} \left( X_{i} - \mathbf{d}_{i}(e(v))\right)^{+}
   \right)
   % \label{eq:}
-\end{equation}
+\end{equation*}
 
 For a specific loop $\lambda_{i}$, the formula can be reduced to
 \begin{equation}
   \begin{aligned}
     M^{C}_{r}(X_{i}; \lambda_{i}) &=
     \sum_{v \in V^{c}_{r}} \left(
-    X_{i} \; - \; \left( X_{i} - \mathbf{d}_{i}(e(v))\right)^{+}
+      X_{i} \; - \; \left( X_{i} - \mathbf{d}_{i}(e(v))\right)^{+}
     \right) \\
-    &= \sum_{v \in V^{c}_{r}} \left(
-    X_{i} -
-    \begin{cases}
-      X_{i} - \mathbf{d}_{i}(e(v)) &\text{ if } X_{i} \ge \mathbf{d}_{i}(e(v)) \\
-      0 &\text{ if } X_{i} < \mathbf{d}_{i}(e(v))
-    \end{cases}
-    \right) \\
-    &= \sum_{v \in V^{c}_{r}} \left(
-    \begin{cases}
-      \mathbf{d}_{i}(e(v)) &\text{ if } X_{i} \ge \mathbf{d}_{i}(e(v)) \\
-      X_{i} &\text{ if } X_{i} < \mathbf{d}_{i}(e(v))
-    \end{cases}
-    \right) \\
-    &= \left|\{v: \mathbf{d}_{i}(e(v)) > X_{i}\}\right| \cdot X_{i} +
-    \left|\{v: \mathbf{d}_{i}(e(v)) \le X_{i}\}\right| \\
-    &= a_{0}(X_{i}) \cdot X_{i} + a_{1}(X_{i})
+                                  &= \sum_{v \in V^{c}_{r}} \left(
+                                    X_{i} -
+                                    \begin{cases}
+                                      X_{i} - \mathbf{d}_{i}(e(v)) &\text{ if } X_{i} \ge \mathbf{d}_{i}(e(v)) \\
+                                      0 &\text{ if } X_{i} < \mathbf{d}_{i}(e(v))
+                                    \end{cases}
+                                  \right) \\
+                                  &= \sum_{v \in V^{c}_{r}} \left(
+                                    \begin{cases}
+                                      \mathbf{d}_{i}(e(v)) &\text{ if } X_{i} \ge \mathbf{d}_{i}(e(v)) \\
+                                      X_{i} &\text{ if } X_{i} < \mathbf{d}_{i}(e(v))
+                                    \end{cases}
+                                  \right) \\
+                                  &= \left|\{v: \mathbf{d}_{i}(e(v)) > X_{i}\}\right| \cdot X_{i} +
+                                  \left|\{v: \mathbf{d}_{i}(e(v)) \le X_{i}\}\right| \\
+                                  &= a_{0}(X_{i}) \cdot X_{i} + a_{1}(X_{i})
   \end{aligned}
   \label{eq:ck94-single-edge-memory-cost}
 \end{equation}
@@ -985,6 +668,7 @@ choose the $X_{i}$ that is less than the actual optimum. So this is a
 conservative edtimation.
 
 \subsection{Invariant References}
+\label{sec:ck94-invariant-references}
 Given an invariant reference $v \in V^{I}_{r}$ w.r.t. loop $\lambda_{k}$ ($1 \le
 k < N$), where $N$ is the deepest level of loop nest (hence $\lambda_{N}$
 denotes the innermost loop), we discuss the what we can gain by
@@ -1012,10 +696,10 @@ for (int i = 0; i < M; i++) {
     }
   }
 }
-\end{lstlisting}
-  \end{minipage}
-  \par\medskip
-  \begin{minipage}[t]{0.48\textwidth}
+  \end{lstlisting}
+\end{minipage}
+\par\medskip
+\begin{minipage}[t]{0.48\textwidth}
 \begin{lstlisting}[language=C, caption={After Unroll-and-Jam}]
 for (int i = 0; i < M; i++) {
   for (int j = 0; j < N; j += 3) {
@@ -1027,9 +711,9 @@ for (int i = 0; i < M; i++) {
   }
 }
 \end{lstlisting}
-  \end{minipage}%
-  \hfill
-  \begin{minipage}[t]{0.48\textwidth}
+\end{minipage}%
+\hfill
+\begin{minipage}[t]{0.48\textwidth}
 \begin{lstlisting}[language=C,
   caption={Outer-loop invariant read after scalar replacement},
   label={lst:ck94-outer-invariant-replaced}]
@@ -1044,9 +728,9 @@ for (int i = 0; i < M; i++) {
   }
 }
 \end{lstlisting}
-  \end{minipage}
-  \caption{Replacing repeated reads after unrolling an outer loop.}
-  \label{fig:ck94-outer-invariant-replacement}
+\end{minipage}
+\caption{Replacing repeated reads after unrolling an outer loop.}
+\label{fig:ck94-outer-invariant-replacement}
 \end{figure}
 
 If a reference is invariant with respect to the innermost loop, its load
@@ -1065,10 +749,10 @@ for (int i = 0; i < M; i++) {
     }
   }
 }
-\end{lstlisting}
-  \end{minipage}
-  \par\medskip
-  \begin{minipage}[t]{0.48\textwidth}
+  \end{lstlisting}
+\end{minipage}
+\par\medskip
+\begin{minipage}[t]{0.48\textwidth}
 \begin{lstlisting}[language=C, caption={After Unroll-and-Jam}]
 for (int i = 0; i < M; i++) {
   for (int j = 0; j < N; j += 3) {
@@ -1080,9 +764,9 @@ for (int i = 0; i < M; i++) {
   }
 }
 \end{lstlisting}
-  \end{minipage}%
-  \hfill
-  \begin{minipage}[t]{0.48\textwidth}
+\end{minipage}%
+\hfill
+\begin{minipage}[t]{0.48\textwidth}
 \begin{lstlisting}[language=C,
   caption={Innermost-loop invariant reads after scalar replacement},
   label={lst:ck94-inner-invariant-replaced}]
@@ -1099,12 +783,12 @@ for (int i = 0; i < M; i++) {
   }
 }
 \end{lstlisting}
-  \end{minipage}
-  \caption{Hoisting a loop-invariant load outside the innermost loop.}
-  \label{fig:ck94-inner-invariant-replacement}
+\end{minipage}
+\caption{Hoisting a loop-invariant load outside the innermost loop.}
+\label{fig:ck94-inner-invariant-replacement}
 \end{figure}
 
-\begin{equation}
+\begin{equation*}
   \omega(v, i) =
   \begin{cases}
     0 &\text{if } Invar(v, \lambda_{N}) \\
@@ -1112,35 +796,35 @@ for (int i = 0; i < M; i++) {
     X_{i} &\text{ otherwise}
   \end{cases}
   % \label{eq:}
-\end{equation}
+\end{equation*}
 
 \footnotetext{This is an else-if case where $\neg Invar(v, \lambda_{N})$
 is assumed.}
 
 
 To analyse unrolling a specific loop $\lambda_{i}$
-\begin{equation}
+\begin{equation*}
   \begin{aligned}
     M^{I}_{r}(X_{i}; \lambda_{i}) &= \sum_{v \in V^{I}_{r}} \omega(v, i)
     \\
-    &= \left|\{v: \neg Invar(v, \lambda_{N}) \land
-      Invar(v, \lambda_{i})\}\right| \\
-    &\quad + \left|\{v: \neg Invar(v, \lambda_{i}) \land
-      \neg Invar(v, \lambda_{N})\}\right| X_{i} \\
-    &= a_{0} X_{i} + a_{1}
+                                  &= \left|\{v: \neg Invar(v, \lambda_{N}) \land
+                                  Invar(v, \lambda_{i})\}\right| \\
+                                  &\quad + \left|\{v: \neg Invar(v, \lambda_{i}) \land
+                                  \neg Invar(v, \lambda_{N})\}\right| X_{i} \\
+                                  &= a_{0} X_{i} + a_{1}
   \end{aligned}
-\end{equation}
+\end{equation*}
 
 Note that here, $a_{0}$ and $a_{1}$ is dependent on $\lambda_{i}$, but not
 directly on the value of $X_{i}$.
 
 % For each reference, $v$, and the unrol factor of the loop nest, the number of 
 The total number \todo{finish}
-\begin{equation}
+\begin{equation*}
   M^{I}_{r}(\mathbf{X}) = \sum_{v \in V^{I}_{r}} \left(
     \prod_{1 \le i < N} \omega(v, i)
-\right)
-\end{equation}
+  \right)
+\end{equation*}
 
 % For each reference $v$, its memory access count is calculated as \todo{ref}
 % \begin{equation}
@@ -1152,20 +836,20 @@ The total number \todo{finish}
 
 \subsection{Loop Balance Properties}
 When we only consider unrolling loop $\lambda_{i}$, we replace the $\prod_{1 \le i
-< N} X_{i}$ term with just $X_{i}$, so the loop balance $\beta_{L}(X_{i}; \lambda_{i})$
+< N} X_{i}$ term in \cref{eq:ck94-flop-count} with just $X_{i}$, so the loop balance $\beta_{L}(X_{i}; \lambda_{i})$
 can be calculated as
-\begin{equation}
+\begin{equation*}
   \begin{aligned}
     \beta_{L}(X_{i}; \lambda_{i})
     &= \frac{M^{\varnothing}(X_i;\lambda_{i}) + M^{C}_{r}(X_i;\lambda_{i}) +
-      M^{I}_{r}(X_i;\lambda_{i})}{f \cdot X_{i}} \\
+    M^{I}_{r}(X_i;\lambda_{i})}{f \cdot X_{i}} \\
     &= \frac{
       a_{0} X_{i} + (a_{1}(X_{i}) \cdot X_{i} + a_{2}(X_{i})) +
       (a_{3} X_{i} + a_{4})
     }{f \cdot X_{i}} \\
     &= \frac{c_{0}(X_{i}) \cdot X_{i} + c_{1}(X_{i})}{f \cdot X_{i}}
   \end{aligned}
-\end{equation}
+\end{equation*}
 
 Note that $\forall X_{i}: c_{0}(X_{i}), c_{1}(X_{i}) \ge 0$
 
@@ -1201,9 +885,9 @@ to be reused.
 
 For each edge $e$, the number of registers
 needed after scalar replacement is
-\begin{equation}
-\mathbf{d}_{N}(e) + 1
-\end{equation}
+\begin{equation*}
+  \mathbf{d}_{N}(e) + 1
+\end{equation*}
 where $\mathbf{d}_{N}$ is the component corresponding to the innermost loop
 $\lambda_{N}$.
 
@@ -1234,10 +918,10 @@ for (int i = 1; i < M; i++) {
     B[i][j] = A[i-1][j-2] /* V */ + 1;
   }
 }
-\end{lstlisting}
-  \end{minipage}
-  \par\medskip
-  \begin{minipage}[t]{0.48\textwidth}
+  \end{lstlisting}
+\end{minipage}
+\par\medskip
+\begin{minipage}[t]{0.48\textwidth}
 \begin{lstlisting}[language=C, basicstyle=\ttfamily\scriptsize,
   caption={Variant-reference loop after unrolling},
   label={lst:ck94-register-variant-unrolled}]
@@ -1252,9 +936,9 @@ for (int i = 1; i < M; i += 2) {
   }
 }
 \end{lstlisting}
-  \end{minipage}%
-  \hfill
-  \begin{minipage}[t]{0.48\textwidth}
+\end{minipage}%
+\hfill
+\begin{minipage}[t]{0.48\textwidth}
 \begin{lstlisting}[language=C, basicstyle=\ttfamily\scriptsize,
   caption={Unrolled loop after scalar replacement},
   label={lst:ck94-register-variant-replaced}]
@@ -1273,20 +957,20 @@ for (int i = 1; i < M; i += 2) {
   }
 }
 \end{lstlisting}
-  \end{minipage}
-  \caption{Unrolling and scalar replacement for a variant reference.}
-  \label{fig:ck94-variant-register-example}
+\end{minipage}
+\caption{Unrolling and scalar replacement for a variant reference.}
+\label{fig:ck94-variant-register-example}
 \end{figure}
 
 
-\begin{equation}
+\begin{equation*}
   R^{C}_{r}(\mathbf{X}) =
   \sum_{v \in V^{C}_{r}} \left(
     \left(\prod_{1 \le i < N}
-      \left(X_{i} - \mathbf{d}_{i}(e_{v})\right)^{+}\right)
+    \left(X_{i} - \mathbf{d}_{i}(e_{v})\right)^{+}\right)
     \cdot \left(\mathbf{d}_{N}(e_{v}) + 1\right)
-    \right)
-\end{equation}
+  \right)
+\end{equation*}
 
 \subsubsection{General Case: Multi-edge References}
 
@@ -1315,10 +999,10 @@ for (int i = 0; i < M; i++) {
     use(A[i]);
   }
 }
-\end{lstlisting}
-  \end{minipage}%
-  \hfill
-  \begin{minipage}[t]{0.48\textwidth}
+  \end{lstlisting}
+\end{minipage}%
+\hfill
+\begin{minipage}[t]{0.48\textwidth}
 \begin{lstlisting}[language=C, basicstyle=\ttfamily\scriptsize,
   aboveskip=2pt, belowskip=2pt,
   caption={Cached reads of A after unrolling $i$},
@@ -1331,9 +1015,9 @@ for (int i = 0; i < M; i += X1) {
   }
 }
 \end{lstlisting}
-  \end{minipage}
-  \caption{Caching repeated $A[i]$ reads after unrolling the outer loop.}
-  \label{fig:ck94-reg-invar-variant}
+\end{minipage}
+\caption{Caching repeated $A[i]$ reads after unrolling the outer loop.}
+\label{fig:ck94-reg-invar-variant}
 \end{figure}
 
 \paragraph{Case $Invar(v, \lambda_i) \land 
@@ -1353,10 +1037,10 @@ for (int i = 0; i < N1; i++) {
     }
   }
 }
-\end{lstlisting}
-  \end{minipage}%
-  \hfill
-  \begin{minipage}[t]{0.48\textwidth}
+  \end{lstlisting}
+\end{minipage}%
+\hfill
+\begin{minipage}[t]{0.48\textwidth}
 \begin{lstlisting}[language=C, basicstyle=\ttfamily\scriptsize,
   aboveskip=2pt, belowskip=2pt,
   caption={Shared value from A after unrolling $i$},
@@ -1372,9 +1056,9 @@ for (int i = 0; i < N1; i += X1) {
   }
 }
 \end{lstlisting}
-  \end{minipage}
-  \caption{Sharing an $A[k]$ read across copies of the outer loop.}
-  \label{fig:ck94-reg-invar-outer}
+\end{minipage}
+\caption{Sharing an $A[k]$ read across copies of the outer loop.}
+\label{fig:ck94-reg-invar-outer}
 \end{figure}
 
 \paragraph{Case $Invar(v, \lambda_i) \land Invar(v, \lambda_N)$} Hello
@@ -1392,10 +1076,10 @@ for (int i = 0; i < N1; i++) {
     }
   }
 }
-\end{lstlisting}
-  \end{minipage}%
-  \hfill
-  \begin{minipage}[t]{0.48\textwidth}
+  \end{lstlisting}
+\end{minipage}%
+\hfill
+\begin{minipage}[t]{0.48\textwidth}
 \begin{lstlisting}[language=C, basicstyle=\ttfamily\scriptsize,
   aboveskip=2pt, belowskip=2pt,
   caption={Load from A hoisted after unrolling $i$},
@@ -1411,9 +1095,9 @@ for (int i = 0; i < N1; i += X1) {
   }
 }
 \end{lstlisting}
-  \end{minipage}
-  \caption{Hoisting an $A[j]$ read out of the innermost loop.}
-  \label{fig:ck94-reg-invar-inner}
+\end{minipage}
+\caption{Hoisting an $A[j]$ read out of the innermost loop.}
+\label{fig:ck94-reg-invar-inner}
 \end{figure}
 
 \paragraph{Other cases} Not considered for scalar replacement
@@ -1446,13 +1130,13 @@ unrolling factor of other loops $\mathbf{X}$.
   \begin{cases}
     X_i &\text{if } \neg Invar(v, \lambda_i) \\
     1 &\text{if } \left(\exists j < N: Invar(v, \lambda_j) \land X_j > 1\right)
-           \lor \left(Invar(v,\lambda_N)\right)
-           \footnote{This is an else-if condition where $Invar(v, \lambda_i)$ is
-           assumed.}
-           \\
+    \lor \left(Invar(v,\lambda_N)\right)
+    \footnote{This is an else-if condition where $Invar(v, \lambda_i)$ is
+    assumed.}
+    \\
     0 &\text{Otherwise}
   \end{cases}
-  \label{eq:}
+  \label{eq:ck94-register-factor}
 \end{equation}
 
 For a given reference, we can model the number of registers needed after
@@ -1463,8 +1147,8 @@ unroll-and-jam and scalar replacement by
   \label{eq:reg-invariant-total-to-ref}
 \end{equation}
 
-Notice in \cref{eq:reg-invariant-total-to-ref}, the "otherwise" case
-produces 0, which results a total of 0 in the product. This means that in the
+The "otherwise" case in \cref{eq:ck94-register-factor} produces 0,
+so the product in \cref{eq:reg-invariant-total-to-ref} is 0. This means that in the
 specific case of analysing registers added after scalar replacement for
 invariant references, as long as $\mathbf{G}(v, \mathbf{X})$ is not satisfied.
 \begin{equation}
@@ -1473,30 +1157,30 @@ invariant references, as long as $\mathbf{G}(v, \mathbf{X})$ is not satisfied.
     \left(
       \begin{aligned}
         \exists 1 \le i \le N:\quad & Invar(v, \lambda_i) \\
-          & {}\land \neg Invar(v, \lambda_N) \\
-          & {}\land \left(
-            \begin{aligned}
-              \forall j < N:\quad & \neg Invar(v, \lambda_j) \\
-                & {}\lor (Invar(v, \lambda_j) \land X_j = 1)
-            \end{aligned}
-          \right)
+                                    & {}\land \neg Invar(v, \lambda_N) \\
+                                    & {}\land \left(
+                                      \begin{aligned}
+                                        \forall j < N:\quad & \neg Invar(v, \lambda_j) \\
+                                                            & {}\lor (Invar(v, \lambda_j) \land X_j = 1)
+                                      \end{aligned}
+                                    \right)
       \end{aligned}
     \right) \\
-    &\equiv
-    \left(
-      \begin{aligned}
+                                                &\equiv
+                                                \left(
+                                                  \begin{aligned}
         &(\exists 1 \le i \le N:\, Invar(v, \lambda_i)) \\
         &{}\land \neg Invar(v, \lambda_N) \\
         &{}\land (\forall j < N:\, Invar(v, \lambda_j) \implies X_j = 1)
-      \end{aligned}
-    \right) \\
-    &\overset{(*)}{\equiv}
-    \left(
-      \begin{aligned}
+                                                  \end{aligned}
+                                                \right) \\
+                                                &\overset{(*)}{\equiv}
+                                                \left(
+                                                  \begin{aligned}
         &\neg Invar(v, \lambda_N) \\
         &{}\land \forall j < N:\, (Invar(v, \lambda_j) \implies X_j = 1)
-      \end{aligned}
-    \right)
+                                                  \end{aligned}
+                                                \right)
   \end{aligned}
   \label{eq:reg-invar-ref-cond}
 \end{equation}

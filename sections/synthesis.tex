@@ -1,0 +1,33 @@
+\chapter{Comparison of the cost models}
+\label{chap:synthesis}
+Fix a line-aligned row of doubles and a 32-byte cache line. For
+$i=0,1,2,3$, each iteration executes $y_i=x_i+1$. Count only the loads
+of $x$ and the additions. Assume scalar code, a cold line and no eviction
+during the four iterations:
+\[
+ \underbrace{4}_{\text{dynamic loads}},\qquad
+ \underbrace{\#\{\lfloor8i/32\rfloor:0\le i<4\}=1}_{\text{distinct lines}},
+ \qquad \underbrace{4}_{\text{flops}} .
+\]
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}lYY@{}}
+\toprule
+Model & Object evaluated & What the count implies in this example\\
+\midrule
+Wolf--Lam locality & Intersection of reuse directions with the localised space
+ & The four addresses exhibit self-spatial reuse along the sweep.\\
+Carr--McKinley--Tseng & Line charges per reference group
+ & One unit-stride stream gives $4/4=1$ line charge.\\
+Carr--Kennedy & Remaining memory operations per flop
+ & These loads alone contribute $4/4=1$ operation per flop.\\
+Carr (1996) & Load/store cost plus exposed miss cost per flop
+ & One predicted line request can be serviced or exposed, depending on overlap.\\
+Wolf--Maydan--Chen & Cycles per original iteration
+ & Load issue capacity and unhidden miss cycles are needed to price the loads.\\
+\bottomrule
+\end{tabularx}
+\end{center}
+PLuTo additionally needs a source--sink relation and a candidate schedule
+to evaluate its bound. Two legal schedules for
+the same pair of accesses can cross different numbers of tile boundaries.
+An address trace alone does not determine this schedule distance.

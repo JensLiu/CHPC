@@ -1,0 +1,75 @@
+\label{chap:wmc96}
+\section{Interchange trades line fills for load/store operations}
+Use the opening example of \citet{wolfMaydanChen1996}. Arrays are
+column-major, each element occupies eight bytes, and a line holds 32 bytes.
+\begin{lstlisting}[language=Fortran,caption={Original order with one accumulator for each j.}]
+do j = 1,n
+  do i = 1,m
+    a(j) = a(j) + b(j,i)*c(j)
+  end do
+end do
+\end{lstlisting}
+\begin{center}\small
+\begin{tabular}{llll}
+\toprule
+Inner loop & Steady-state loads & Stores & New lines of $b$ per update\\
+\midrule
+$i$ & $b(j,i)$ & accumulator at exit & about 1\\
+$j$ & $a(j),b(j,i),c(j)$ & $a(j)$ each update & about $1/4$\\
+\bottomrule
+\end{tabular}
+\end{center}
+Fix $j$ in the original loop: $a(j)$ and $c(j)$ can remain in registers.
+Fix $i$ after interchange: four adjacent $j$ values consume one line of
+$b$, but every update now issues three loads and one store.
+
+Under the paper's R10000 assumptions (including reassociable reductions),
+the cache-hit processor estimates are one and four cycles per update.
+To isolate the tradeoff let $p$ be a fixed unhidden penalty per new line
+of $b$ and ignore other stalls. Then
+\[
+ C_i=1+p,\qquad C_j=4+p/4,\qquad C_j<C_i\iff p>4 .
+\]
+The threshold is a derived example. The full model estimates overlap,
+recurrences, spills, and loop overhead separately.
+
+\section{Interchange followed by outer unrolling}
+Expand outer $i$ into two copies and jam the $j$ loops. For even $m$
+the full-tile body is
+\begin{lstlisting}[language=Fortran,caption={Two original updates share a load and store of a(j).}]
+do i = 1,m,2
+  do j = 1,n
+    t = a(j)
+    x = c(j)
+    t = t + b(j,i)*x
+    a(j) = t + b(j,i+1)*x
+  end do
+end do
+\end{lstlisting}
+For factor $u$, count one load each of $a,c$, one store to $a$, and $u$
+loads of $b$. Normalising to one original update gives
+\[
+ \frac{(2+u)\ \text{loads}+1\ \text{store}}{u\ \text{updates}}
+ =1+\frac3u\quad\text{load/store operations per update}.
+\]
+$u=1$ recovers four; $u=2$ gives $5/2$. For odd $m$, the final
+$i$ needs a remainder iteration. Larger $u$ adds streams and can raise
+register pressure; this count alone cannot select the best $u$.
+
+\section{Tracing the compiler decision}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}lYY@{}}
+\toprule
+Stage & Candidate being changed & Quantity tested\\
+\midrule
+1 & Fuse or split statements to form suitable nests & Dependence feasibility and nest structure.\\
+2 & Fix a legal innermost loop; select outer unrolling, then tiling and outer order & Processor resources, register demand, footprint, overlap and overhead, expressed in cycles.\\
+3 & Split a chosen inner loop that still requires spills & Dependence-compatible partitions with manageable register demand.\\
+\bottomrule
+\end{tabularx}
+\end{center}
+The search need not revisit stage 1 after selecting unroll factors.
+The authors identify early fission enabling a better later unroll as
+one choice this pruning can miss. Their R8000 experiment isolating
+outer unrolling disabled interchange, blocking, fusion and fission
+\citep[Secs.~2, 4--5]{wolfMaydanChen1996}.

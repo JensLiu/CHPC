@@ -1,0 +1,61 @@
+\begin{tikzpicture}[
+    scale=1.15,
+    dependence/.style={
+        draw=orange!75!black,
+        line width=1.4pt,
+        postaction={decorate},
+        decoration={
+            markings,
+            mark=at position 0.5 with {\arrow{Stealth[length=3.5mm,width=2.8mm]}}
+        }
+    }
+]
+
+    % Tile regions
+    \fill[blue!8]
+        (-0.5,1.5) rectangle (1.5,3.5);
+    \fill[green!8]
+        (-0.5,-0.5) rectangle (1.5,1.5);
+
+    \foreach \x in {-0.5,1.5}
+        \foreach \y in {-0.5,1.5}
+            \draw[thick] (\x,\y) rectangle ++(2,2);
+
+    % Iteration points
+    \foreach \i in {0,...,3} {
+        \node[below] at (\i,-0.5) {\small $\i$};
+        \node[left] at (-0.5,\i) {\small $\i$};
+
+        \foreach \j in {0,...,3}
+            \fill[gray!60] (\i,\j) circle (1.5pt);
+    }
+
+    % Tile labels
+    \node at (0.5,3.25) {\small Tile $(0,1)$};
+    \node at (0.5,1.25) {\small Tile $(0,0)$};
+
+    % Dynamic statement instances
+    \coordinate (A) at (0,2);
+    \coordinate (B) at (1,0);
+    \coordinate (C) at (1,2);
+
+    % Mid-edge arrowheads show the downward and upward tile crossings.
+    \draw[dependence]
+        (A) -- (B)
+        node[pos=0.64,left=2pt] {\small $(1,-2)$};
+
+    \draw[dependence]
+        (B) -- (C)
+        node[pos=0.36,right=2pt] {\small $(0,2)$};
+
+    \foreach \point in {A,B,C}
+        \fill (\point) circle (2.5pt);
+
+    \node[above left] at (A) {$A$};
+    \node[below] at (B) {$B$};
+    \node[above right] at (C) {$C$};
+
+    \node[right] at (3.5,-0.5) {$c_1$};
+    \node[above] at (-0.5,3.5) {$c_2$};
+
+\end{tikzpicture}

@@ -1,0 +1,21 @@
+\subsection{Recovering bounds from a schedule}
+Use \cref{lst:wl-top-left}. Its two flow distances are $(1,0)$ and
+$(0,1)$. Choose $\Phi(i,j)=(k,h)=(i+j,i)$. Both predecessors lie
+one $k$ level earlier. Substituting $i=h,\ j=k-h$ gives
+\[
+ 1\le i\le N,\ 1\le j\le M
+ \iff 1\le h\le N,\ k-M\le h\le k-1 .
+\]
+Project onto $k$, then intersect the two intervals for $h$:
+\begin{lstlisting}[caption={A scan of the diagonal schedule, with inclusive bounds.}]
+for (int k = 2; k <= N+M; ++k)
+    for (int h = max(1,k-M); h <= min(N,k-1); ++h) {
+        int i = h, j = k-h;
+        A[i][j] = A[i-1][j] + A[i][j-1];
+    }
+\end{lstlisting}
+At $N=M=3$, level $k=4$ emits $(1,3),(2,2),(3,1)$. Substitution
+recovers every original point exactly once. This hand-derived scan
+illustrates CLooG's role in the paper's system: the schedule and domains
+are inputs, and the loops and guards that enumerate them are outputs
+\citep[Sec.~4]{bondhugula2008}.

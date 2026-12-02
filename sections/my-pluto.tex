@@ -1,0 +1,1623 @@
+\chapter{Generalised Affine Transformation using Polyhedron Model}
+\label{chap:polyhedron}
+
+\section{Polyhedral Representation of Programmes}
+\label{sec:polyhedral-representation}
+
+\subsection{Iteration Domains}
+\label{subsec:polyhedral-domains}
+
+Let $\mathcal{S}$ denote the set of static statements in
+a programme region. For each statement $S \in \mathcal{S}$,
+let $m_S$ denote the number of loops enclosing $S$.
+
+A dynamic instance of $S$ is identified by its iteration
+vector
+\begin{equation*}
+    \mathbf{i}_S =
+    \begin{pmatrix}
+        i_{S,1} & \cdots & i_{S,m_S}
+    \end{pmatrix}^{T}
+    \in \Z^{m_S},
+\end{equation*}
+whose components correspond to the enclosing loop iterators,
+ordered from the outermost to the innermost loop.
+
+Let
+\begin{equation*}
+    \mathbf{p} =
+    \begin{pmatrix}
+        p_1 & \cdots & p_q
+    \end{pmatrix}^{T}
+    \in \mathcal{P} \subseteq \Z^{q}
+\end{equation*}
+denote the vector of invariant programme parameters, where
+$\mathcal{P}$ denotes their possible values.
+
+One example of such programme parameter is the loop bound $N$ in $i < N$. This
+is a constant under a certain problem, but as problem changes, it can take
+different values.
+
+The iteration domain of statement $S$ is the set of all
+iteration vectors for which $S$ is executed. When its
+execution conditions are expressible as a conjunction
+of affine inequalities, its domain can be represented as
+\begin{equation}
+    D_S(\mathbf{p}) =
+    \left\{
+        \mathbf{i}_S \in \Z^{m_S}
+        \mathrel{:}
+        A_S\mathbf{i}_S + B_S\mathbf{p}
+        + \mathbf{b}_S \geq \mathbf{0}
+    \right\},
+    \label{eq:polyhedral-domain}
+\end{equation}
+where the inequality is interpreted component-wise. We will later see an example
+in how a domain is modeled. \todo{reference}
+
+For a domain described by $n_S$ inequalities,
+\[
+    \begin{aligned}
+        A_S &\in \Z^{n_S \times m_S},\\
+        B_S &\in \Z^{n_S \times q},\\
+        \mathbf{b}_S &\in \Z^{n_S}.
+    \end{aligned}
+\]
+
+For fixed program parameters, every integer point in
+$D_S(\mathbf{p})$ represents exactly one dynamic instance
+of $S$. Different statements may have different iteration
+domains and dimensionalities, allowing imperfectly nested
+loops to be represented without first converting them
+into perfectly nested structures.
+
+Consider the imperfectly nested Jacobi computation used
+by Bondhugula et al.~\cite{bondhugula2008}:
+
+\begin{lstlisting}[language=C]
+for (t = 0; t < T; t++) {
+    for (i = 2; i < N-1; i++)
+        S1: b[i] = (a[i-1]+a[i]+a[i+1])/3;
+
+    for (j = 2; j < N-1; j++)
+        S2: a[j] = b[j];
+}
+\end{lstlisting}
+
+The program parameters and statement-specific iteration
+vectors are
+\[
+    \begin{aligned}
+        \mathbf{p} &= (T,N)^T,\\
+        \mathbf{i}_{S_1} &= (t,i)^T,\\
+        \mathbf{i}_{S_2} &= (t,j)^T.
+    \end{aligned}
+\]
+
+Assuming $T \geq 1$ and $N \geq 4$, the corresponding
+iteration domains are
+\begin{align*}
+    D_{S_1}(\mathbf{p})
+    &=
+    \left\{
+        (t,i) \in \Z^2
+        \mathrel{:}
+        \begin{aligned}
+            0 &\leq t \leq T-1,\\
+            2 &\leq i \leq N-2
+        \end{aligned}
+    \right\},\\
+    D_{S_2}(\mathbf{p})
+    &=
+    \left\{
+        (t,j) \in \Z^2
+        \mathrel{:}
+        \begin{aligned}
+            0 &\leq t \leq T-1,\\
+            2 &\leq j \leq N-2
+        \end{aligned}
+    \right\}.
+\end{align*}
+
+For example, the matrix representation of $D_{S_1}$
+according to Equation~\eqref{eq:polyhedral-domain} is
+\begin{equation*}
+    \begin{pmatrix}
+         1 &  0\\
+        -1 &  0\\
+         0 &  1\\
+         0 & -1
+    \end{pmatrix}
+    \begin{pmatrix}
+        t\\
+        i
+    \end{pmatrix}
+    +
+    \begin{pmatrix}
+        0 & 0\\
+        1 & 0\\
+        0 & 0\\
+        0 & 1
+    \end{pmatrix}
+    \begin{pmatrix}
+        T\\
+        N
+    \end{pmatrix}
+    +
+    \begin{pmatrix}
+        0\\
+        -1\\
+        -2\\
+        -2
+    \end{pmatrix}
+    \geq \mathbf{0}.
+\end{equation*}
+
+\subsection{Affine Access Functions}
+\label{subsec:polyhedral-access-functions}
+
+The iteration domain only describes among the iteration space, which points are
+valid in the original proramme, but it does not model data accesses and their 
+dependencies.
+
+% While iteration domains describe the instances of a
+% computation, memory access functions describe the data
+% accessed by these instances.
+
+Let $r$ be a static memory reference of statement $S$ (even if they access the
+same memory address, we still distinguish them).
+
+We can then define the array subscript vector that's accessed by a 
+dynamic reference in the statement
+instance $S(\mathbf{i}_s)$, where $\mathbf{i}_s$ is a general indexing vector
+specific to this statement. (recall that in our Jacobi example $\mathbf{i}_{S_1}
+= (t,i)^T$ and $\mathbf{i}_{S_2} = (t,j)^T$)
+\begin{equation}
+    F_r(\mathbf{i}_S,\mathbf{p})
+    =
+    M_r\mathbf{i}_S + C_r\mathbf{p}
+    + \mathbf{f}_r,
+    \label{eq:polyhedral-access-function}
+\end{equation}
+where $d_r$ is the accessing array dimension, and
+\[
+    \begin{aligned}
+        M_r &\in \Z^{d_r \times m_S},\\
+        C_r &\in \Z^{d_r \times q},\\
+        \mathbf{f}_r &\in \Z^{d_r}.
+    \end{aligned}
+\]
+
+Each memory reference is associated with its own access
+function, even when multiple references within the same
+statement access the same array.
+
+Evaluating the access function in \cref{eq:polyhedral-access-function} for the
+Jacobi example gives
+\begin{center}
+\begin{tabular}{cclc}
+    \hline
+    Statement & Reference & Access & Function evaluation\\
+    \hline
+    $S_1$ & $r_1$ & Read $a[i-1]$ &
+        $F_{r_1}((t,i)^T,\mathbf{p})=i-1$\\
+    $S_1$ & $r_2$ & Read $a[i]$ &
+        $F_{r_2}((t,i)^T,\mathbf{p})=i$\\
+    $S_1$ & $r_3$ & Read $a[i+1]$ &
+        $F_{r_3}((t,i)^T,\mathbf{p})=i+1$\\
+    $S_1$ & $r_4$ & Write $b[i]$ &
+        $F_{r_4}((t,i)^T,\mathbf{p})=i$\\
+    $S_2$ & $r_5$ & Read $b[j]$ &
+        $F_{r_5}((t,j)^T,\mathbf{p})=j$\\
+    $S_2$ & $r_6$ & Write $a[j]$ &
+        $F_{r_6}((t,j)^T,\mathbf{p})=j$\\
+    \hline
+\end{tabular}
+\end{center}
+
+Assuming distinct arrays do not alias, two dynamic
+memory references $r$ and $r'$ access the same memory location
+if and only if they access the same array and
+\begin{equation*}
+    F_r(\mathbf{s},\mathbf{p})
+    =
+    F_{r'}(\mathbf{t},\mathbf{p}),
+\end{equation*}
+where $\mathbf{s}$ and $\mathbf{t}$ are their respective
+statement iteration vectors.
+
+This equality characterises potential temporal reuse
+and provides the memory-access constraints required
+for dependence analysis.
+
+\subsection{Polyhedral Dependences}
+\label{subsec:polyhedral-dependences}
+The data dependence graph is represented as a directed
+multigraph \todo{cite pluto}
+\begin{equation*}
+    G = (V,E), \qquad V = \mathcal{S}.
+\end{equation*}
+
+Note that here, $G$ is multigraph. Meaning we can have multiple dependencies of
+memory references sharing the same edge between statements. Consider the example
+in \cref{fig:dependence-multigraph}, $e_1$ and $e_2$ shares the same dependency
+edge. Also, the self-loop $e_0$ is an intra-statement dependency and $e_1, e_2$
+are inter-statement dependencies. \todo{is $e_2$ a non-uniform dependency, and
+$e_0, e_1$ uniform dependencies?}
+\begin{figure}[H]
+    \centering
+    \begin{minipage}[t]{0.52\linewidth}
+        \vspace{0pt}
+        \lstinputlisting[language=C,aboveskip=0pt,belowskip=0pt]{figures/pluto/dependence-multigraph/example.c}
+    \end{minipage}\hfill%
+    \begin{minipage}[t]{0.45\linewidth}
+        \vspace{0pt}
+        \centering
+        \input{figures/pluto/dependence-multigraph/graph}
+    \end{minipage}
+    \caption{Data dependence multigraph illustrating
+    a self-edge and multiple inter-statement RAW
+    dependence edges.}
+    \label{fig:dependence-multigraph}
+\end{figure}
+
+For each dependence edge $e:S_u\rightarrow S_v$, we compose a dependence
+polyhedron $P_e(\mathbf{p})$, which is a subset of all possible pairs of from
+both statement's iteration spaces.
+\begin{equation*}
+    P_e(\mathbf{p})
+    \subseteq
+    D_{S_u}(\mathbf{p}) \times D_{S_v}(\mathbf{p}).
+\end{equation*}
+
+An integer point in the polyhedron represents a dynamic dependence from
+$S_u(\mathbf{s})$ and $S_v(\mathbf{t})$
+\begin{equation*}
+    (\mathbf{s},\mathbf{t}) \in P_e(\mathbf{p})
+\end{equation*}
+
+
+
+\todo{rewrite this part}
+Multiple edges may connect the same pair of statements,
+since different memory references and dependence types
+may induce distinct dependence relations. Self-edges
+represent dependences between instances of the same
+static statement.
+
+
+\paragraph{Original execution order.}
+We define for each statement $S$ a orignal scheduling function $\Theta_S$ that
+maps each statement to a vector of integer coordinates, so that the original
+programme order can be recovered by using $\prec_{\mathrm{lex}}$.
+
+\[
+    \Theta_S:
+    D_S(\mathbf{p}) \mapsto \Z^{L}.
+\]
+\[
+    S_u(\mathbf{s})\prec_0 S_v(\mathbf{t})
+    \iff
+    \Theta_{S_u}(\mathbf{s})
+    \prec_{\mathrm{lex}}
+    \Theta_{S_v}(\mathbf{t}).
+\]
+
+This is achieved by addoing a scalar dimension that, through lexicographical
+order, gives the pragramme order across statements
+This is constructed by analysing the AST. Here, we give an
+intuitive construction example.
+
+% Intuitively, the scheduling vector interleaves loop-iteration
+% coordinates with constants describing the structural position of a
+% statement inside the program. These constants, denoted here by
+% $\beta_{S,k}$, distinguish statements or loop nests that appear in
+% different sequential positions within the same enclosing region.
+
+\Cref{fig:original-schedule-tree} shows the example code alongside
+its sequential structure. The numbers on the edges indicate the structural
+positions within each sequential region.
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[t]{0.47\linewidth}
+\vspace{0pt}
+\lstinputlisting[language=C,aboveskip=0pt,belowskip=0pt]{figures/pluto/original-schedule-tree/example.c}
+\end{minipage}\hfill%
+\begin{minipage}[t]{0.50\linewidth}
+\vspace{0pt}
+\centering
+\input{figures/pluto/original-schedule-tree/tree}
+\end{minipage}
+\caption{Structural positions used to build the original scheduling functions.}
+\label{fig:original-schedule-tree}
+\end{figure}
+
+A valid set of original scheduling functions is then
+\[
+    \begin{aligned}
+        \Theta_{S_0} &= (0,0,0,0,0)^T,\\
+        \Theta_{S_1}(i) &= (1,i,0,0,0)^T,\\
+        \Theta_{S_2}(i,j) &= (1,i,1,j,0)^T,\\
+        \Theta_{S_3}(i) &= (1,i,2,0,0)^T,\\
+        \Theta_{S_4} &= (2,0,0,0,0)^T.
+    \end{aligned}
+\]
+
+For example, vectors for $S_1$, $S_2$, and $S_3$ has the prefix $(1,i,\cdot)$
+because they are nested in the same loop $\lambda_i$, also, in the AST, their
+path shares this prefix. On the third position, we have this extra scalar 
+dimension that orders the execution of $S_1$, the loop $\lambda_j$ (containing
+$S_2$) and $S_3$.
+
+We can have a coarse list of constraints (polyhedron, geometrically) that
+describes pairs of dynamic instances of $S_u$ and $S_v$ such that they access
+the same array and indicies, and respects the orignal programme schedule.
+\[
+    P_e(\mathbf{p})
+    \subseteq
+    \left\{
+        (\mathbf{s},\mathbf{t})
+        \mathrel{:}
+        \begin{aligned}
+            &\mathbf{s} \in D_{S_u}(\mathbf{p}),\\
+            &\mathbf{t} \in D_{S_v}(\mathbf{p}),\\
+            &A(r_s) = A(r_t),\\
+            &F_{r_s}(\mathbf{s},\mathbf{p})
+            = F_{r_t}(\mathbf{t},\mathbf{p}),\\
+            &\Theta_{S_u}(\mathbf{s})
+            \prec_{\mathrm{lex}}
+            \Theta_{S_v}(\mathbf{t})
+        \end{aligned}
+    \right\}
+\]
+
+We use $\subseteq$ because a better dependency analyser may further restrict the set. 
+We will leave the detail of dependency analysis out of the scope of this report.
+From now on, we assume that we already have all the dependency polyhedra
+returned by some dependency analyser, and the resulting relation is described 
+by affine inequalities, its general representation is
+\begin{equation}
+    P_e(\mathbf{p}) =
+    \left\{
+        (\mathbf{s},\mathbf{t})
+        \in \Z^{m_{S_u}+m_{S_v}}
+        \mathrel{:}
+        A_e\mathbf{s}+B_e\mathbf{t}
+        +C_e\mathbf{p}+\mathbf{d}_e
+        \geq \mathbf{0}
+    \right\}.
+    \label{eq:polyhedral-dependence}
+\end{equation}
+
+\todo{Here $m_{S_u}$ and $m_{S_u}$ are different from our previous definition of
+just loops right?}
+
+\paragraph{Relationship to dependence distance vectors.}
+\todo{Rewrite this paragraph}
+
+When source and target iteration vectors have compatible
+coordinate systems, the dependence distance information
+can be recovered from a dependence polyhedron as
+\begin{equation*}
+    \mathcal{D}_e(\mathbf{p}) =
+    \left\{
+        \mathbf{t}-\mathbf{s}
+        \mathrel{:}
+        (\mathbf{s},\mathbf{t}) \in P_e(\mathbf{p})
+    \right\}.
+\end{equation*}
+
+A uniform dependence has a constant distance vector,
+whereas a non-uniform dependence may produce multiple
+distance vectors.
+
+Unlike a distance-vector representation, a dependence
+polyhedron retains the association between each source
+and its corresponding target instances, including their
+domain constraints.
+
+Furthermore, it accommodates dependences between
+statements of different dimensionalities, for which
+direct subtraction of their original iteration vectors
+is not generally defined.
+
+This more expressive representation provides the
+foundation for statement-wise affine transformations
+and their legality conditions, introduced in the
+following section.
+
+\section{Affine Transformation Framework}
+
+Given the iteration domains and dependence polyhedra
+in \cref{eq:polyhedral-domain,eq:polyhedral-dependence}, we want to find a new execution order that
+preserves program correctness while exposing optimisation opportunities for data
+locality and parallelism.
+
+For each static statement $S \in V$, the resulting
+multidimensional affine transformation is represented as
+\begin{equation}
+    \Phi_S(\mathbf{i}_S)
+    =
+    \begin{pmatrix}
+        \phi_S^{(1)}(\mathbf{i}_S)\\
+        \phi_S^{(2)}(\mathbf{i}_S)\\
+        \vdots\\
+        \phi_S^{(L)}(\mathbf{i}_S)
+    \end{pmatrix},
+    \label{eq:multidimensional-transformation}
+\end{equation}
+where $\mathbf{i}_S \in D_S(\mathbf{p})$ is the
+original iteration vector of statement $S$ (consists of enclosing loop iterators), 
+and $L$ is number of the common transformed dimensions (the transformed dimension does
+not have to be the same as the original ones).
+
+The transformation is incrementally constructed,
+from the outermost to the innermost transformed
+dimension. At each transformation level $k$,
+we jointly determines a family of one-dimensional
+affine transformations
+\begin{equation*}
+    \left\{\phi_S^{(k)}\right\}_{S \in V}
+\end{equation*}
+
+Each transformation is of the form
+\begin{equation}
+    \phi_S^{(k)}(\mathbf{i}_S)
+    =
+    (\mathbf{h}_S^{(k)})^T\mathbf{i}_S
+    + c_S^{(k)},
+    \label{eq:one-dimensional-transformation}
+\end{equation}
+where
+\begin{equation*}
+    \mathbf{h}_S^{(k)} \in \Z^{m_S},
+    \qquad
+    c_S^{(k)} \in \Z
+\end{equation*}
+are the transformation coefficients to be determined.
+
+In plain words, for a specific statement $S$ at level $k$ with original
+iteration variables of $(i, j, k)^T$, the transformed dimension is a scalar 
+\[
+    \phi_S^{(k)}((i, j, k)^T) =
+    \underbrace{c_1 i + c_2 j + c_3 k}_{(\mathbf{h}_S^{(k)})^T\mathbf{i}_S}
+    + \underbrace{c_0}_{c_S^{(k)}}
+\]
+
+\todo{rewrite this}
+Although each statement has its own transformation coefficients, 
+they cannot be determined independently, due to dependence iter-statement 
+dependencies.
+
+At each level, the optimization framework searches for
+transformations that preserve the relevant dependences,
+enable tiling, and minimize dependence distances.
+Successive solutions are additionally constrained
+to introduce linearly independent transformation
+directions.
+
+The following sections develop these requirements
+and formulate their incorporation into the
+optimization problem.
+
+\subsection{Transformation Legality}
+\label{subsec:polyhedral-transformation-legality}
+
+We should constrain our optimisation search space to transformations that are
+legal, i.e. preserves data dependencies.
+
+We partition categories of data dependencies into two $E_{\mathrm{ord}}$, 
+which contains RAW, WAR and WAW dependences, and $E_{\mathrm{RAR}}$, 
+which contains input dependences.
+
+\begin{equation*}
+    E = E_{\mathrm{ord}} \mathbin{\dot\cup} E_{\mathrm{RAR}}.
+\end{equation*}
+
+A transformed execution order is legal if every
+ordering dependence is preserved, i.e.,
+\begin{equation}
+    \forall e = (S_u,S_v) \in E_{\mathrm{ord}}:
+    \;
+    \forall (\mathbf{s},\mathbf{t}) \in P_e(\mathbf{p}):
+    \;
+    \Phi_{S_u}(\mathbf{s})
+    \prec_{\mathrm{lex}}
+    \Phi_{S_v}(\mathbf{t}).
+    \label{eq:polyhedral-transformation-legality}
+\end{equation}
+
+RAR (input) dependency does not restrict transformation legality, however, we
+can use it to model intra- and inter-statement data reuse. They are used as
+optimisation objective to optimise for locality (for example, loop fusion)
+
+We define dependence distance between dynamic statements 
+$\operatorname{src}(e)$ at $\mathbf{s}$
+and $\operatorname{dst}(e)$ at $\mathbf{t}$ at level $k$ as
+\begin{equation}
+    \delta_e^{(k)}(\mathbf{s},\mathbf{t})
+    \coloneqq
+    \phi_{S_v}^{(k)}(\mathbf{t})
+    -
+    \phi_{S_u}^{(k)}(\mathbf{s}).
+    \label{eq:transformed-dependence-distance}
+\end{equation}
+
+The corresponding multidimensional transformed
+dependence vector is
+\begin{equation*}
+    \boldsymbol{\delta}_e(\mathbf{s},\mathbf{t})
+    \coloneqq
+    \Phi_{S_v}(\mathbf{t}) - \Phi_{S_u}(\mathbf{s})
+    =
+    \begin{pmatrix}
+        \delta_e^{(1)}(\mathbf{s},\mathbf{t})\\
+        \vdots\\
+        \delta_e^{(L)}(\mathbf{s},\mathbf{t})
+    \end{pmatrix}.
+\end{equation*}
+
+Hence, \cref{eq:polyhedral-transformation-legality} can be written as
+\begin{equation}
+    \forall e \in E_{\mathrm{ord}}:
+    \;
+    \forall (\mathbf{s},\mathbf{t}) \in P_e(\mathbf{p}):
+    \;
+    \boldsymbol{\delta}_e(\mathbf{s},\mathbf{t})
+    \succ_{\mathrm{lex}} \mathbf{0}.
+    \label{eq:transformed-dependence-legality}
+\end{equation}
+
+
+\subsection{Dependence Satisfaction}
+\label{subsec:polyhedral-dependence-satisfaction}
+
+Since we constructs transformations incrementally,
+the complete transformation $\Phi_S$ is not available
+at intermediate optimisation steps.
+
+At the beginning of finding transformation level $k$, the
+transformation components
+\begin{equation*}
+    \left\{
+        \phi_S^{(1)},\ldots,\phi_S^{(k-1)}
+    \right\}_{S \in V}
+\end{equation*}
+have already been determined by the optimisor, and the coefficients
+of $\{\phi_S^{(k)}\}_{S\in V}$ is unknown.
+
+% Note that if the relative order of two dependent instances has
+% already been established by the prefix of $\delta_e^{< k}$, later
+% transformation components cannot reverse their lexicographic ordering.
+
+A dependence $e$ is satisfied at level $k$ if 
+\begin{equation}
+    \forall (\mathbf{s},\mathbf{t}) \in P_e(\mathbf{p}):
+    \quad
+    \begin{cases}
+        \delta_e^{(\ell)}(\mathbf{s},\mathbf{t})
+        \geq 0,
+        & \forall \ell \in \{1,\ldots,k-1\},\\
+        \delta_e^{(k)}(\mathbf{s},\mathbf{t})
+        \geq 1.
+    \end{cases}
+    \label{eq:dependence-satisfaction}
+\end{equation}
+
+This guarantees that
+\begin{equation*}
+    \forall (\mathbf{s},\mathbf{t}) \in P_e(\mathbf{p}):
+    \quad
+    \Phi_{S_u}^{\leq k}(\mathbf{s})
+    \prec_{\mathrm{lex}}
+    \Phi_{S_v}^{\leq k}(\mathbf{t}),
+\end{equation*}
+
+where 
+\begin{equation*}
+    \Phi_S^{\leq k}(\mathbf{i}_S)
+    \coloneqq
+    \begin{pmatrix}
+        \phi_S^{(1)}(\mathbf{i}_S)\\
+        \vdots\\
+        \phi_S^{(k)}(\mathbf{i}_S)
+    \end{pmatrix}.
+\end{equation*}
+
+Once a dependence has been satisfied, its ordering
+is guaranteed independently of the subsequent
+transformation components. 
+
+From the perspective of sequential execution legality alone, its constraints
+may therefore be removed from subsequent optimization
+problems, i.e.
+
+\[
+    \forall e \in E_{\mathrm{ord}}: \;
+    \forall (\mathbf{s},\mathbf{t}) \in P_e(\mathbf{p}):\;
+    \left[
+        \forall \ell<k:
+        \delta_e^{(\ell)}(\mathbf{s},\mathbf{t}) = 0
+    \right]
+    \implies
+    \delta_e^{(k)}(\mathbf{s},\mathbf{t}) \geq 0.
+\]
+
+However, as we will see later,
+PLuTo may retain these constraints to enable tiling
+across multiple transformed dimensions.
+
+The idea is, tighter constraints enables more tiling opportunities, we only
+loose the constraints (drop unnecessary constraints) when we cannot find a
+satisfiable solution under such tight constraints.
+
+\todo{what are the numbers? Scrutanise them}
+\begin{figure}[htbp]
+    \centering
+    \input{figures/pluto/incremental-dependence-satisfaction/table}
+    \caption{Incremental establishment of the lexicographic
+    ordering of an individual dynamic dependence pair.
+    Question marks denote transformation components
+    that have not yet been determined.}
+    \label{fig:incremental-dependence-satisfaction}
+\end{figure}
+
+\subsection{Rectangular Tiling Legality}
+\label{subsec:polyhedral-tiling-legality}
+
+
+Although lexicographic positivity of transformed
+dependence vectors in \cref{eq:transformed-dependence-legality} guarantees sequential transformation
+legality, it does not necessarily guarantee the legality
+of subsequent rectangular tiling.
+
+In the optimisation phase, we only impose constraints that increases tiling
+opportunities. After we get the transformation $\Phi_S$ in
+\cref{eq:multidimensional-transformation}, we can impose tiling
+for legally tilable dimensions by adding new tiling dimensions 
+on top of exisiting transformed dimensions.
+
+Consider a consecutive sequence of transformed
+dimensions along which rectangular tiling is to be performed.
+\begin{equation*}
+    \mathcal{B} = (a,a+1,\ldots,b),
+    \qquad 1 \leq a \leq b \leq L.
+\end{equation*}
+
+We call this unit of tiling a band. It is
+constructed in a greedy manner, as we will explain in \todo{cite later}.
+
+Let $\tau_k \in \Z_{>0}$ denote the tile
+size along transformed dimension $k \in \mathcal{B}$.
+The corresponding tile coordinate of a dynamic
+statement instance $S(\mathbf{i}_S)$ is defined as
+\begin{equation*}
+    q_S^{(k)}(\mathbf{i}_S)
+    \coloneqq
+    \left\lfloor
+        \frac{\phi_S^{(k)}(\mathbf{i}_S)}{\tau_k}
+    \right\rfloor.
+\end{equation*}
+
+Hence, for every dependence edge $e \in E$
+and every dynamic dependence pair
+$(\mathbf{s},\mathbf{t}) \in P_e(\mathbf{p})$,
+the corresponding tile-level dependence distance
+along dimension $k \in \mathcal{B}$ is
+\begin{align}
+    \delta_{e,T}^{(k)}(\mathbf{s},\mathbf{t})
+    &\coloneqq
+    q_{\operatorname{dst}(e)}^{(k)}(\mathbf{t})
+    -
+    q_{\operatorname{src}(e)}^{(k)}(\mathbf{s})
+    \nonumber\\
+    &=
+    \left\lfloor
+        \frac{
+            \phi_{\operatorname{dst}(e)}^{(k)}(\mathbf{t})
+        }{\tau_k}
+    \right\rfloor
+    -
+    \left\lfloor
+        \frac{
+            \phi_{\operatorname{src}(e)}^{(k)}(\mathbf{s})
+        }{\tau_k}
+    \right\rfloor.
+    \label{eq:tile-dependence-distance}
+\end{align}
+
+While $\delta_e^{(k)}(\mathbf{s},\mathbf{t})$
+describes the separation between individual statement
+instances in the transformed space,
+$\delta_{e,T}^{(k)}(\mathbf{s},\mathbf{t})$
+describes the separation between their corresponding
+tiles along dimension $k$.
+
+\paragraph{Limitations of lexicographic legality.}
+
+Since the floor function is monotonically
+non-decreasing and $\tau_k > 0$, the tile-level distance in
+\cref{eq:tile-dependence-distance} satisfies the following implications:
+\begin{equation}
+    \begin{aligned}
+        \delta_e^{(k)}(\mathbf{s},\mathbf{t}) > 0
+        &\implies
+        \delta_{e,T}^{(k)}(\mathbf{s},\mathbf{t}) \geq 0,\\
+        \delta_e^{(k)}(\mathbf{s},\mathbf{t}) = 0
+        &\implies
+        \delta_{e,T}^{(k)}(\mathbf{s},\mathbf{t}) = 0,\\
+        \delta_e^{(k)}(\mathbf{s},\mathbf{t}) < 0
+        &\implies
+        \delta_{e,T}^{(k)}(\mathbf{s},\mathbf{t}) \leq 0.
+    \end{aligned}
+    \label{eq:tiling-sign-preservation}
+\end{equation}
+
+Note that, although rectangular tiling cannot reverse the
+sign of an individual dependence component, it could collapse a non-zero dependence
+component to zero. So during this process, we could potentially turn the
+non-negative prefix into zeros, and if the first negative components survives
+the floor function, we then have an illegal dependence between tiles.
+
+\begin{figure}[htbp]
+    \centering
+    \input{figures/pluto/rectangular-tiling-illegality/diagram}
+    \caption{Lexicographically legal point-level
+    dependences may induce cyclic inter-tile
+    dependences under rectangular tiling.}
+    \label{fig:rectangular-tiling-illegality}
+\end{figure}
+
+For example, consider the three dynamic statement
+instances shown in \cref{fig:rectangular-tiling-illegality},
+with transformed coordinates
+\begin{equation*}
+    A = (0,2)^T,\qquad
+    B = (1,0)^T,\qquad
+    C = (1,2)^T.
+\end{equation*}
+
+Both dependences $A\rightarrow B$ and
+$B\rightarrow C$ are lexicographically positive.
+However, under tile size of $\tau_1=\tau_2=2$, their corresponding tile-level
+dependence vectors become
+\begin{align*}
+    (1,-2)^T &\longrightarrow (0,-1)^T,\\
+    (0,2)^T  &\longrightarrow (0,1)^T.
+\end{align*}
+
+The first dependence becomes illegal. Moreover, the two dependences together 
+introduces a cycle between tiles $(0,1)$ and $(0,0)$, making
+atomic execution of these tiles impossible.
+\todo{explain atomic execution}
+
+\paragraph{Sufficient condition for rectangular tiling.}
+
+We want to tile together a consecutive sequence of transformed
+dimensions $\mathcal{B}=(a,\ldots,b)$. 
+
+To avoid the problem discussed above, we
+will impose a tighter constraint that sufficiently guarantees if a satisfiable
+solution is ever found, it is tilable.
+
+Let $U^{(k)}$ denote the set of ordering dependences that have
+not yet been satisfied according to
+\cref{eq:dependence-satisfaction}
+\begin{equation*}
+    U^{(k)}
+    \coloneqq
+    \left\{
+        e \in E_{\mathrm{ord}}
+        \mathrel{:}
+        e \text{ has not been satisfied after level } k
+    \right\}
+\end{equation*}
+
+Note that $U^{(0)}=E_{\mathrm{ord}}$, and $U^{(k)} \subseteq U^{(k-1)}$. For
+each level $k$, the satisfied edges are removed from $U^{(k)}$ by construction.
+
+For a band $\mathcal{B}$ beginning at level $a$,
+we define the retained dependence set as
+\begin{equation*}
+  R_{\mathcal{B}} \coloneqq U^{(a-1)} \subseteq E_{\text{ord}}
+\end{equation*}
+
+This retained dependency set is supposed to be applied across the whole band
+$\mathcal{B}$. Here, the extra constraint edges 
+$R_{\mathcal{B}} \setminus U^{(k-1)}$
+enable tiling across the current band at level $k$.
+
+We require every component $\delta_e^{(k)}$ within the band to be non-negative.
+\begin{equation}
+    \begin{aligned}
+        \forall e \in R_{\mathcal{B}}: \;
+        \forall (\mathbf{s},\mathbf{t}) \in P_e(\mathbf{p}):\;
+        \forall k \in \mathcal{B}:\;
+        \delta_e^{(k)}(\mathbf{s},\mathbf{t})
+        \geq 0.
+    \end{aligned}
+    \label{eq:rectangular-tiling-condition}
+\end{equation}
+
+By \cref{eq:tiling-sign-preservation}, component-wise non-negativity of 
+the point-level dependence distances implies
+\begin{equation*}
+    \begin{aligned}
+        \forall e \in R_{\mathcal{B}}: \;
+        \forall (\mathbf{s},\mathbf{t})
+            \in P_e(\mathbf{p}): \;
+        \forall k \in \mathcal{B}:\;
+        \delta_{e,T}^{(k)}(\mathbf{s},\mathbf{t})
+        \geq 0.
+    \end{aligned}
+\end{equation*}
+
+\paragraph{Incremental construction of tilable bands.}
+
+In optimisation phase, the tilable bands are not known in advance. It is
+constructed greedily.
+
+Suppose that, at the beginning of transformation
+level $k$, the current band is
+\begin{equation*}
+    \mathcal{B} = (a,\ldots,k-1).
+\end{equation*}
+
+The previously determined transformation components
+remain fixed. 
+We want to extend the current band by finding a new independent transformation
+$\left(\phi_{S_1}^{(k)}, \dots, \phi_{S_n}^{(k)}\right)$ direction that satisfies
+\cref{eq:rectangular-tiling-condition} at level $k$:
+\begin{equation}
+    \forall e \in R_{\mathcal{B}}:\;
+    \forall (\mathbf{s},\mathbf{t}) \in P_e(\mathbf{p}):\;
+    \delta_e^{(k)}(\mathbf{s},\mathbf{t}) \geq 0.
+    \label{eq:band-extension-condition}
+\end{equation}
+
+Note that by construction, we already satisfied for every level $[a,k-1]$
+\begin{equation*}
+    \forall e \in R_{\mathcal{B}}:\;
+    \forall (\mathbf{s},\mathbf{t}) \in P_e(\mathbf{p}):\;
+    \delta_e^{<k}(\mathbf{s},\mathbf{t}) \geq 0.
+\end{equation*}
+
+If another independent direction satisfying
+\cref{eq:band-extension-condition}
+can be found, the current band is extended to
+\begin{equation*}
+    \mathcal{B} \leftarrow (a,\ldots,k).
+\end{equation*}
+
+If no satisfiable solution can be found, we relax the 
+constraints by finalising the current band and constructing a new
+band beginning $\mathcal{B}_{\mathrm{new}}$ at level $k$, with retained
+dependence set initialised as
+\begin{equation*}
+    R_{\mathcal{B}_{\mathrm{new}}}
+    \leftarrow U^{(k-1)}.
+\end{equation*}
+
+This way, we greedily construct consecutive bands of transformed dimensions 
+that can be legally tiled together.
+
+\begin{figure}[htbp]
+    \centering
+    \input{figures/pluto/greedy-band-construction/diagram}
+    \caption{Greedy construction of consecutive tilable
+    bands. Previously satisfied dependence constraints
+    are retained while extending the current band,
+    and may be relaxed when constructing a new band.}
+    \label{fig:greedy-band-construction}
+\end{figure}
+
+\section{Automatic Transformation Optimization}
+\label{sec:polyhedral-transformation-optimization}
+
+In previous sections we discussed the constraints that ensures the affine
+transformation functions can preserve dependence ordering and tiling. However,
+we could have multiple candidates for such transformations.
+
+An objective function is needed to maximise locality and parallelism.
+
+\subsection{Dependence-Distance Minimisation Objective}
+\label{subsec:dependence-distance-minimization}
+
+Recall that, at transformation level $k$, the
+transformed dependence distance associated with
+an edge $e$ and a dynamic dependence pair
+$(\mathbf{s},\mathbf{t}) \in P_e(\mathbf{p})$
+was defined in \cref{eq:transformed-dependence-distance}:
+\begin{equation*}
+    \delta_e^{(k)}(\mathbf{s},\mathbf{t})
+    =
+    \phi_{\operatorname{dst}(e)}^{(k)}(\mathbf{t})
+    -
+    \phi_{\operatorname{src}(e)}^{(k)}(\mathbf{s}).
+\end{equation*}
+
+While the tiling legality constraints restrict
+the sign of this distance, its magnitude remains
+dependent on the choice of transformation coefficients.
+
+Geometrically, the magnitude of
+$\delta_e^{(k)}(\mathbf{s},\mathbf{t})$
+represents the separation between the source and
+target instances along transformed dimension $k$.
+
+In particular, if
+\begin{equation*}
+    \delta_e^{(k)}(\mathbf{s},\mathbf{t}) = 0,
+\end{equation*}
+both instances belong to the same transformed
+hyperplane at level $k$.
+
+Otherwise, the dependence crosses distinct
+hyperplane levels, with the magnitude of the
+distance of $\delta_e^{(k)}(\mathbf{s}, \mathbf{t})$.
+
+\begin{figure}[htbp]
+    \centering
+    \input{figures/pluto/dependence-distance-minimization/diagram}
+    \caption{Effect of different affine transformation
+    directions on the distance of the same dynamic
+    dependence.}
+    \label{fig:dependence-distance-minimization}
+\end{figure}
+
+As illustrated in
+\cref{fig:dependence-distance-minimization},
+different feasible transformation directions may
+produce different dependence distances without
+modifying the original dependence relation.
+
+Minimising the distances 
+\begin{equation}
+    \forall e \in E: \;
+    \forall (\mathbf{s},\mathbf{t}) \in P_e(\mathbf{p}): \;
+    \delta_e^{(k)}(\mathbf{s},\mathbf{t})
+    \label{eq:dependence-distance-objective}
+\end{equation}
+is desirable for both locality and parallelism. Note that here, we are using 
+$E = E_{\mathrm{ord}} \mathbin{\dot\cup} E_{\mathrm{RAR}}$, since minimising
+RAR dependence distance can put statements accessing the same memory location
+closer, and we can later optimise them by caching them into registers.
+
+Note that this is not the sole mechanism of maximising data locality, a synergy
+among 
+(1) incremental construction of transformation constraints, 
+(2) the dependence-distance 
+(3) objective, the identification of tilable bands, 
+(4) the subsequent introduction of tile-space dimensions and 
+(5) intra-tile optimisations.
+Hence its ability in data-cache optimisation shuold not be assessed only through
+the formulation of its objective function (expressed conceptually in
+\cref{eq:dependence-distance-objective}).
+
+Now, we need to transform this vague objective into linear programming.
+Substituting the affine components from \cref{eq:one-dimensional-transformation}
+into \cref{eq:transformed-dependence-distance} gives
+\[
+    \begin{aligned}
+        \delta_e^{(k)}(\mathbf{s},\mathbf{t})
+        &= \phi_e^{(k)}(\mathbf{t})-\phi_e^{(k)}(\mathbf{s})\\
+        &= (\mathbf{h}_{\operatorname{dst}(e)}^{(k)})^T\mathbf{t}
+        -(\mathbf{h}_{\operatorname{src}(e)}^{(k)})^T\mathbf{s}
+        +c_{\operatorname{dst}(e)}^{(k)}-c_{\operatorname{src}(e)}^{(k)}
+    \end{aligned}
+\]
+Where $\mathbf{h}^{(k)}_{(*)}$ and $c^{(k)}_{(*)}$ are optimisation parameters
+(decision variables).
+
+We use the min-max formation
+\[
+    \min_{\substack{
+        S \in \mathcal{S}:\;
+        \mathbf{h}_S^{(k)},c_S^{(k)}
+    }}
+    \quad
+    \max_{\substack{
+        e \in E\\
+        (\mathbf{s},\mathbf{t}) \in P_e(\mathbf{p})
+    }}
+    \delta_e^{(k)}(\mathbf{s},\mathbf{t}).
+\]
+
+We define an affine function $v(\mathbf{p})$ of programme parameters $\mathbf{p}$
+\begin{equation}
+    v^{(k)}(\mathbf{p}) = (\mathbf{u}^{(k)})^T\mathbf{p}+w^{(k)}
+    \label{eq:affine-distance-envelope}
+\end{equation}
+such that
+\[
+    v^{(k)}(\mathbf{p})
+    \geq
+    \max_{\substack{
+        e \in E\\
+        (\mathbf{s},\mathbf{t}) \in P_e(\mathbf{p})
+    }}
+    \delta_e^{(k)}(\mathbf{s},\mathbf{t}).
+\]
+
+Hence, we can focus on minimising $v(\mathbf{p})$ with additional constraints
+\begin{equation}
+    \begin{aligned}
+        \forall \mathbf{p} \in \mathcal{P}:\;
+        \forall e \in E:\;
+        \forall (\mathbf{s},\mathbf{t}) \in P_e(\mathbf{p}):v^{(k)}(\mathbf{p})
+        \geq \delta_e^{(k)}(\mathbf{s},\mathbf{t}).
+    \end{aligned}
+    \label{eq:affine-distance-bound}
+\end{equation}
+
+Note that we should produce the optimal code transformation for every possible
+problem description, we impose that $\forall \mathbf{p} \in \mathcal{P}$, such
+maximum constraint holds. We should also note that $\mathcal{P} \subseteq
+\Z$, so it could be infinately big. We will address this problem by
+using Farkas' Lemma.
+
+Also note that the function $v(\mathbf{p})$ is a symbolic function, not a scalar
+value that we can evaluate. If a problem size was known (hypothetically denoted as
+$\mathbf{p}^*$), we can formulate the
+objective function as
+\[
+    \min_{\mathbf{u}^{(k)},w^{(k)}}v^{(k)}(\mathbf{p}^*)
+\]
+However, the problem size of not given. 
+
+Also, we can introduce another objective function $w^{(k)}$ such that 
+it is an upper bound across all possible problem size
+in $\mathcal{P}$. However, such bound may never exist. 
+Take a simple upper bound $v(N) = N, N \in \Z_{\geq}$ for example, 
+the bound is not finite, and we cannot minimise $w^{(k)}$ in this case.
+We should not confuse an infinite upperbound (in this case) with potentially
+infinitely many constraints (as in our $v(\mathbf{p})$ constraints).
+
+For an affine function
+$v^{(k)}(\mathbf p)=\sum_{i=1}^{q}u_i^{(k)}p_i+w^{(k)}$,
+smaller coefficients $u_i^{(k)}$ and constant $w^{(k)}$, will give overall
+smaller result.
+
+We can try to minimise each coefficients lexicographically. We sacrafise some
+global optimality in exchange of a feasible problem size.
+\[
+    \begin{aligned}
+        \underset{
+            \substack{
+                \mathbf{h}_s^{(k)},c_s^{(k)},\,s \in v\\
+                \mathbf{u}^{(k)},w^{(k)}
+            }
+        }{\operatorname{lexmin}}
+        \quad
+        \left(
+            u_1^{(k)},\ldots,u_q^{(k)},w^{(k)}
+        \right)
+    \end{aligned}
+\]
+One observation is that we prioritise parameter coefficients than constant
+$w^{(k)}$. Take $v(N) = uN + w$, we prefer a satisfiable solution of $(0,1)^T$
+than $(1,0)^T$, since when $N$ approches infitity, one remains constant, and one
+approches infitity.
+
+Here, $v(\mathbf{p})$ is an affine majorant across $\delta$'s.
+
+We should not that this construction will introduce suboptimality, but it will
+always give a feasible solution if the problem is feasible.
+\begin{figure}[htbp]
+    \centering
+    \input{figures/pluto/lexmin-geometric-interpretation/diagram}
+    \caption{Illustrative feasible objective space in the $(u_1,u_2)$ plane.
+    Minimising $u_1$ first restricts the search to the blue boundary.
+    Among the feasible points on that boundary, minimising $u_2$ selects $(0,4)$.
+    The point $(3,1)$ has a smaller $u_2$ but is not selected because its $u_1$
+    is larger.}
+    \label{fig:lexmin-geometric-interpretation}
+\end{figure}
+
+If we have $\mathbf{u}^{(k)} = \mathbf{0}, w^{(k)} = 0$, then we have no
+dependence seperation, since $\forall \delta^{(k)} \leq 0$.
+
+If we have $\mathbf{u}^{(k)} = \mathbf{0}, w^{(k)} > 0$, we have
+parameter-independent bounded dependence seperation.
+
+If we have $\mathbf{u}^{(k)} > \mathbf{0}, w^{(k)} > 0$, we have
+parameter-dependent bounded dependence seperation.
+
+Also that, for input (RAR) dependencies, negative
+transformed dependence distances are allowed
+since their execution ordering need not be
+preserved. 
+
+Without a lower bound, the optimiser could choose a very large negative number
+and the min-max objective could not detect it. (i.e. the optimiser cannot
+distinguish a negative distance of $\delta = -1$ and $\delta = -100$, but in
+fact, large negative distance is rather expensive). Hence, the notion of
+absolute distance is introduced for RAR dependencies.
+\begin{equation}
+    \forall e \in E_{\mathrm{RAR}}:\quad
+    \forall (\mathbf{s},\mathbf{t}) \in P_e(\mathbf{p}):\quad
+    \bigl|\delta_e^{(k)}(\mathbf{s},\mathbf{t})\bigr|
+    \leq v^{(k)}(\mathbf{p}).
+    \label{eq:rar-absolute-distance-bound}
+\end{equation}
+while for ordered dependencies, a positive constraint is imposed
+\[
+  \forall e \in E_{\text{ord}}: \forall (\mathbf{s}, \mathbf{t}) \in
+  P_e(\mathbf{p}): \;
+    0 \le \delta_e^{(k)}(\mathbf s,\mathbf t) \leq v^{(k)}(\mathbf p).
+\]
+
+
+Lexmin can be impleented iterative optimisatioiterative optimisation. Each
+iteration, we optimise one variable, while keeping previously determined
+variables as constraints.
+
+In the $i$-th iteration, for $i\in\{1,\ldots,q\}$, we have the optimisation problem
+\begin{equation*}
+    \begin{aligned}
+        \min_{\substack{
+            \mathbf{h}_S^{(k)},c_S^{(k)},\,S \in V\\
+            \mathbf{u}^{(k)},w^{(k)}
+        }}
+        \quad & u_i^{(k)}\\
+        \text{subject to} \quad
+        & u_j^{(k)} = u_j^{(k)\star},
+        \quad \forall j \in \{1,\ldots,i-1\},
+    \end{aligned}
+\end{equation*}
+where $u_j^{(k)\star}$ denotes the optimal objective
+value obtained in the $j$-th iteration. The legality constraints and the upper
+bound in \cref{eq:affine-distance-bound} are omitted here for simplicity.
+
+Finally, $w^{(k)}$ is minimized subject to the additional constraints
+\[
+    u_j^{(k)} = u_j^{(k)\star},
+    \qquad \forall j \in \{1,\ldots,q\}.
+\]
+
+\subsection{Transformation Coefficients Optimisation}
+After the first round of lexmin, we will have a feasible upper bound function
+$v(\mathbf{p})$ if the problem is feasible. However, optimality is not
+guaranteed, meaning that $v(\mathbf{p})$ may not be tight.
+
+However, this upper bound function only gives us a region in which our target
+affine transformation are feasible, but bounded. Given the upper bound function,
+we then try to optimise our affine transformations subject to this bound.
+
+We can see in \cref{fig:secondary-objective-tiebreak}, we have a hyperplane
+where points are equally optimal under $\operatorname{lexmin}(u,w)$, however,
+their $\delta$'s are not necessarily the same. We introduce a secondary
+objective $\operatorname{lexmin}(h_1,h_2)$ where $h_1$ and $h_2$ are
+coefficients for some affine transformation $\phi_e$, which in terms, 
+influences $\delta_e$.
+
+\begin{figure}[htbp]
+\centering
+\input{figures/pluto/secondary-objective-tiebreak/diagram}
+\caption{
+Illustration of the effect of adding a secondary objective.
+All blue points correspond to transformations that achieve the same optimal
+primary objective value \((u,w)=(0,0)\).
+Without further tie-breaking, any of them may be returned by the solver.
+Adding the secondary lexicographic objective on transformation coefficients
+selects the smallest one, here \((h_1,h_2)=(0,1)\).
+}
+\label{fig:secondary-objective-tiebreak}
+\end{figure}
+
+So our final (augmented) objective function is
+\[
+  \operatorname{lexmin}\left(
+  \mathbf{u}^{(k)}, w^{(k)}, 
+  \mathbf{h}^{(k)}_{S_1}, c^{(k)}_{S_1}, 
+  \dots 
+  \mathbf{h}^{(k)}_{S_{|\mathcal{S}|}}, c^{(k)}_{S_{|\mathcal{S}|}}
+  \right)
+\]
+
+
+\subsection{Finite Constraints using Farkas' Lemma}
+We introduce the affine version of Farkas' Lemma: given a nonempty real polyhedron
+\[
+    Q =
+    \left\{
+        \mathbf{x} \in \R^n \mathrel{:}
+        g_r(\mathbf{x}) \geq 0,\;
+        r = 1,\ldots,m
+    \right\},
+\]
+and let $f(\mathbf{x})$ be an affine function, we have
+\begin{equation}
+    \begin{aligned}
+        &\forall \mathbf{x} \in Q \subset \mathbb R^n:\; f(\mathbf{x}) \geq 0\\
+        \quad \Longleftrightarrow \quad
+        &\exists \lambda_0,\ldots,\lambda_m \geq 0:\;
+        f(\mathbf{x}) \equiv \lambda_0+\sum_{r = 1}^{m}\lambda_rg_r(\mathbf{x})\\
+        \quad \Longleftrightarrow \quad
+        &\exists \lambda_0,\ldots,\lambda_m \geq 0:\;
+        \forall \mathbf{x} \in Q \subset \mathbb R^n: \;
+        f(\mathbf{x}) = \lambda_0+\sum_{r = 1}^{m}\lambda_rg_r(\mathbf{x})
+    \end{aligned}
+    \label{eq:affine-farkas-lemma}
+\end{equation}
+Since programme parameter is independent of dependencies, we can swap the
+universal quantifiers for $\mathbf{p}$ and $e$ in \cref{eq:affine-distance-bound}, giving
+\[
+    \begin{aligned}
+        \forall e \in E:\;
+        \forall \mathbf{p} \in \mathcal{P}:\;
+        \forall (\mathbf{s},\mathbf{t}) \in P_e(\mathbf{p}):v^{(k)}(\mathbf{p})
+        \geq \delta_e^{(k)}(\mathbf{s},\mathbf{t})
+    \end{aligned}
+\]
+
+We also have tiling lagality constraints \todo{cites constraints}
+
+\[
+    \begin{aligned}
+        \forall e \in \mathcal R_B:\;
+        \forall \mathbf{p} \in \mathcal{P}:\;
+        \forall (\mathbf{s},\mathbf{t}) \in P_e(\mathbf{p}):v^{(k)}(\mathbf{p})
+        \delta_e^{(k)}(\mathbf{s},\mathbf{t}) \ge \mathbf{0}
+    \end{aligned}
+\]
+
+Fixing each edge, we have
+\[
+    \forall \mathbf{p} \in \mathcal{P}:\;
+    \forall (\mathbf{s},\mathbf{t}) \in P_e(\mathbf{p}):
+    v^{(k)}(\mathbf{p}) \geq \delta_e^{(k)}(\mathbf{s},\mathbf{t})
+\]
+and
+\[
+    \begin{aligned}
+        \forall \mathbf{p} \in \mathcal{P}:\;
+        \forall (\mathbf{s},\mathbf{t}) \in P_e(\mathbf{p}):
+       \delta_e^{(k)}(\mathbf{s},\mathbf{t}) \ge \mathbf{0}
+    \end{aligned}
+\]
+
+We define the programme parameter constraints as
+\[
+    \mathcal{P} =
+    \left\{
+        \mathbf{p} \in \Z^q
+        \mathrel{:}
+        A_{\mathcal{P}}\mathbf{p} + \mathbf{b}_{\mathcal{P}}
+        \geq \mathbf{0}
+    \right\}
+\]
+
+
+To apply Farkas' Lemma, we want to construct a conceptual union of polyhedra by
+adding parameter dimensions
+\begin{equation}
+    \begin{aligned}
+        P_e \subset \mathbb Z^n_e
+        &\coloneq
+        \bigcup_{\mathbf{p} \in \mathcal{P}} P_e(\mathbf{p}) \times \{\mathbf{p}\}\\
+        &=
+        \left\{
+            (\mathbf{s},\mathbf{t},\mathbf{p}) \in \Z^{n_e}
+            \mathrel{:}
+            (\mathbf{s},\mathbf{t}) \in P_e(\mathbf{p}) \land \;
+            \mathbf{p} \in \mathcal{P}
+        \right\} \\
+        &=
+        \left\{
+            (\mathbf{s},\mathbf{t},\mathbf{p}) \in \Z^{n_e}
+            \mathrel{:}
+            A_e\mathbf{s}+B_e\mathbf{t}
+            +C_e\mathbf{p}+\mathbf{d}_e \geq \mathbf{0}
+            \;\land\;
+            A_{\mathcal{P}}\mathbf{p}+\mathbf{b}_{\mathcal{P}}
+            \geq \mathbf{0}
+        \right\} \\
+        &=
+        \left\{
+            (\mathbf{s},\mathbf{t},\mathbf{p}) \in \Z^{n_e}
+            \mathrel{:}
+            \begin{pmatrix}
+                A_e\\
+                \mathbf{0}
+            \end{pmatrix} \mathbf{s} +
+            \begin{pmatrix}
+                B_e\\
+                \mathbf{0}
+            \end{pmatrix} \mathbf{t} +
+            \begin{pmatrix}
+                C_e\\
+                A_{\mathcal{P}}
+            \end{pmatrix} \mathbf{p} +
+            \begin{pmatrix}
+                \mathbf{d}_e\\
+                \mathbf{b}_{\mathcal{P}}
+            \end{pmatrix}
+            \geq \mathbf{0}
+        \right\}
+    \end{aligned}
+    \label{eq:joint-dependence-set}
+\end{equation}
+where $n_e \coloneqq m_{\operatorname{src}(e)} + m_{\operatorname{dst}(e)} + q$
+is the the number of joint dimensions.
+
+Using \cref{eq:joint-dependence-set}, we can write the bound in a form
+similar to the left-hand side of \cref{eq:affine-farkas-lemma}:
+\[
+    \forall (\mathbf{s}, \mathbf{t}, \mathbf{p}) \in P_e \subset \mathbb Z^n_e: \;
+    v^{(k)}(\mathbf{p}) \geq \delta_e^{(k)}(\mathbf{s},\mathbf{t})
+\]
+
+Note that $\bigcup_{\mathbf{p} \in P}$ will add an additional constraint to the
+resulting polyhedron, which is the bound of our programme parameter.
+
+We then construct $\overline P_e \subset \mathbb R^{n_e}$ 
+as the real-relaxation of $P_e \subset \mathbb Z^n_e$ to fit the Farkas' Lemma.
+\begin{equation}
+  \overline P_e \subset \mathbb R^n_e =
+  \left\{
+    (\mathbf{s},\mathbf{t},\mathbf{p}) \in \R^{n_e}
+    \mathrel{:}
+    \begin{pmatrix}
+      A_e\\
+      \mathbf{0}
+    \end{pmatrix} \mathbf{s} +
+    \begin{pmatrix}
+      B_e\\
+      \mathbf{0}
+    \end{pmatrix} \mathbf{t} +
+    \begin{pmatrix}
+      C_e\\
+      A_{\mathcal{P}}
+    \end{pmatrix} \mathbf{p} +
+    \begin{pmatrix}
+      \mathbf{d}_e\\
+      \mathbf{b}_{\mathcal{P}}
+    \end{pmatrix}
+    \geq \mathbf{0}
+  \right\}
+    \label{eq:joint-dependence-relaxation}
+\end{equation}
+
+Note that a stricter version of Farkas' Lemma only requires the convex hull of
+$Q$, and $Q \subset \operatorname{conv}(Q) \subset \overline Q$.
+If $Q = \{x \in Z: 0 \le x \le 1.5\}$, then $Q = \{0, 1\}$,
+$\operatorname{conv}(Q) = [0,1]$ and $\overline Q = [0,1.5]$.
+
+Consider the following loop, with program parameter $N$ and 
+its constraint $N\in\Z_{\geq 3}$.
+
+\begin{lstlisting}[language=C]
+for (int i = 1; i < N; i++)
+    S: A[i] = A[i-1] + 1;
+\end{lstlisting}
+
+The iteration domain of statement $S$ is
+\begin{equation*}
+    D_S(N)
+    =
+    \left\{
+        i \in \Z \mathrel{:}
+        1 \leq i \leq N-1
+    \right\}.
+\end{equation*}
+
+Let $e$ denote the flow dependence between
+successive instances of $S$. Its dependence
+polyhedron is given by
+\begin{align*}
+    P_e(N)
+    &=
+    \left\{
+        (s,t) \in D_S(N) \times D_S(N) \mathrel{:}
+        t = s+1
+    \right\}\\
+    &=
+    \left\{
+        (s,t) \in \Z^2 \mathrel{:}
+        \begin{aligned}
+            s &\geq 1,\\
+            t &\leq N-1,\\
+            t &= s+1
+        \end{aligned}
+    \right\}.
+\end{align*}
+
+The resulting $Q_e$ is
+\begin{equation*}
+    P_e
+    =
+    \left\{
+        (s,t,N) \in \Z^3 \mathrel{:}
+        \begin{aligned}
+            s-1 &\geq 0,\\
+            N-1-t &\geq 0,\\
+            t-s-1 &= 0,\\
+            N-3 &\geq 0
+        \end{aligned}
+    \right\}.
+\end{equation*}
+
+Its matrix equivalent form is
+\begin{equation*}
+    \begin{pmatrix}
+         1 &  0 & 0\\
+         0 & -1 & 1\\
+        -1 &  1 & 0\\
+         1 & -1 & 0\\
+         0 &  0 & 1
+    \end{pmatrix}
+    \begin{pmatrix}
+        s\\
+        t\\
+        N
+    \end{pmatrix}
+    +
+    \begin{pmatrix}
+        -1\\
+        -1\\
+        -1\\
+        1\\
+        -3
+    \end{pmatrix}
+    \geq \mathbf{0}.
+\end{equation*}
+
+\subsubsection{Upperbound Constraint}
+Applying the affine Farkas condition in \cref{eq:affine-farkas-lemma} to the
+upper bound in \cref{eq:affine-distance-bound} on the real relaxation in
+\cref{eq:joint-dependence-relaxation}, we obtain real multipliers such that
+\begin{equation}
+    \begin{gathered}
+        \exists \lambda_{e,0}^{(k)} \geq 0,\quad
+        \vect{\lambda}_e^{(k)} \geq \mathbf{0},\quad
+        \boldsymbol{\eta}_e^{(k)} \geq \mathbf{0}:\quad
+        \forall (\mathbf{s},\mathbf{t},\mathbf{p}) \in \overline P_e:\\
+        \begin{aligned}
+            v^{(k)}(\mathbf{p}) - \delta_e^{(k)}(\mathbf{s},\mathbf{t})
+            &= \lambda_{e,0}^{(k)} + (\vect{\lambda}_e^{(k)})^T
+            \bigl(A_e\mathbf{s} + B_e\mathbf{t} + C_e\mathbf{p} + \mathbf{d}_e\bigr)\\
+            &\quad + (\boldsymbol{\eta}_e^{(k)})^T
+            + \bigl(A_{\mathcal P}\mathbf{p} + \mathbf{b}_{\mathcal P}\bigr)
+        \end{aligned}
+    \end{gathered}
+    \label{eq:farkas-distance-certificate}
+\end{equation}
+Using the definitions in \cref{eq:affine-distance-envelope,eq:transformed-dependence-distance}, we have
+\begin{equation}
+    v^{(k)}(\mathbf{p}) - \delta_e^{(k)}(\mathbf{s},\mathbf{t})
+    = \mathbf{u}^T\mathbf{p} + w^{(k)}
+    - \bigl(
+        (\mathbf{h}_{\operatorname{dst}(e)}^{(k)})^T\mathbf{t}
+        - (\mathbf{h}_{\operatorname{src}(e)}^{(k)})^T\mathbf{s}
+        + c_{\operatorname{dst}(e)}^{(k)} - c_{\operatorname{src}(e)}^{(k)}
+    \bigr)
+    \label{eq:expanded-distance-bound}
+\end{equation}
+
+Matching coefficients in \cref{eq:farkas-distance-certificate,eq:expanded-distance-bound}
+removes the quantification over the joint coordinates and gives, for every $e \in E$,
+\[
+    \begin{gathered}
+        \begin{aligned}
+            A_e^T\vect{\lambda}_e^{(k)}
+            &= \mathbf{h}_{\operatorname{src}(e)}^{(k)},\\
+            B_e^T\vect{\lambda}_e^{(k)}
+            &= -\mathbf{h}_{\operatorname{dst}(e)}^{(k)},\\
+            C_e^T\vect{\lambda}_e^{(k)} + A_{\mathcal P}^T\boldsymbol{\eta}_e^{(k)}
+            &= \mathbf{u}^{(k)},\\
+            \lambda_{e,0}^{(k)} + \mathbf{d}_e^T\vect{\lambda}_e^{(k)}
+            + \mathbf{b}_{\mathcal P}^T\boldsymbol{\eta}_e^{(k)}
+            &= w^{(k)} + c_{\operatorname{src}(e)}^{(k)} - c_{\operatorname{dst}(e)}^{(k)},
+        \end{aligned}\\[2pt]
+        \vect{\lambda}_e^{(k)} \geq \mathbf{0},\quad
+        \boldsymbol{\eta}_e^{(k)} \geq \mathbf{0},\quad
+        \lambda_{e,0}^{(k)} \geq 0
+    \end{gathered}
+\]
+
+\subsubsection{Tiling Legality Constraints}
+For each $e \in \mathcal R_{\mathcal B}$, we apply
+\cref{eq:affine-farkas-lemma} to the non-negativity requirement in
+\cref{eq:rectangular-tiling-condition} on the real relaxation in
+\cref{eq:joint-dependence-relaxation}. This gives
+\begin{equation}
+    \begin{gathered}
+        \exists \mu_{e,0}^{(k)} \geq 0,\quad
+        \boldsymbol{\mu}_e^{(k)} \geq \mathbf{0},\quad
+        \boldsymbol{\nu}_e^{(k)} \geq \mathbf{0}:\quad
+        \forall (\mathbf{s},\mathbf{t},\mathbf{p}) \in \overline{P}_e:\\
+        \begin{aligned}
+            \delta_e^{(k)}(\mathbf{s},\mathbf{t})
+            &= \mu_{e,0}^{(k)} + (\boldsymbol{\mu}_e^{(k)})^T
+            \bigl(A_e\mathbf{s} + B_e\mathbf{t} + C_e\mathbf{p} + \mathbf{d}_e\bigr)\\
+            &\quad + (\boldsymbol{\nu}_e^{(k)})^T
+            + \bigl(A_{\mathcal P}\mathbf{p} + \mathbf{b}_{\mathcal P}\bigr)
+        \end{aligned}
+    \end{gathered}
+    \label{eq:farkas-tiling-certificate}
+\end{equation}
+Expanding the distance in \cref{eq:farkas-tiling-certificate} using
+\cref{eq:transformed-dependence-distance,eq:one-dimensional-transformation}
+and matching coefficients gives
+\[
+    \begin{gathered}
+        \begin{aligned}
+            A_e^T\boldsymbol{\mu}_e^{(k)}
+            &= -\mathbf{h}_{S_u}^{(k)},\\
+            B_e^T\boldsymbol{\mu}_e^{(k)}
+            &= \mathbf{h}_{S_v}^{(k)},\\
+            C_e^T\boldsymbol{\mu}_e^{(k)} + A_{\mathcal P}^T\boldsymbol{\nu}_e^{(k)}
+            &= \mathbf{0},\\
+            \mu_{e,0}^{(k)} + \mathbf{d}_e^T\boldsymbol{\mu}_e^{(k)}
+            + \mathbf{b}_{\mathcal P}^T\boldsymbol{\nu}_e^{(k)}
+            &= c_{S_v}^{(k)} - c_{S_u}^{(k)},
+        \end{aligned}\\[2pt]
+        \boldsymbol{\mu}_e^{(k)} \geq \mathbf{0},\quad
+        \boldsymbol{\nu}_e^{(k)} \geq \mathbf{0},\quad
+        \mu_{e,0}^{(k)} \geq 0.
+    \end{gathered}
+\]
+
+\subsubsection{RAR Dependency Lower Bound Constraints}
+For each $e \in E_{\mathrm{RAR}}$, the lower bound in
+\cref{eq:rar-absolute-distance-bound} requires $v^{(k)} + \delta_e^{(k)} \geq 0$.
+Applying the affine Farkas condition in \cref{eq:affine-farkas-lemma} to this
+lower bound on the real relaxation in \cref{eq:joint-dependence-relaxation},
+we obtain a separate set of real multipliers such that
+\begin{equation}
+    \begin{gathered}
+        \exists \rho_{e,0}^{(k)} \geq 0,\quad
+        \boldsymbol{\rho}_e^{(k)} \geq \mathbf{0},\quad
+        \boldsymbol{\sigma}_e^{(k)} \geq \mathbf{0}:\quad
+        \forall (\mathbf{s},\mathbf{t},\mathbf{p}) \in \overline{P}_e:\\
+        \begin{aligned}
+            v^{(k)}(\mathbf{p}) + \delta_e^{(k)}(\mathbf{s},\mathbf{t})
+            &= \rho_{e,0}^{(k)} + (\boldsymbol{\rho}_e^{(k)})^T
+            \bigl(A_e\mathbf{s} + B_e\mathbf{t} + C_e\mathbf{p} + \mathbf{d}_e\bigr)\\
+            &\quad + (\boldsymbol{\sigma}_e^{(k)})^T
+            \bigl(A_{\mathcal P}\mathbf{p} + \mathbf{b}_{\mathcal P}\bigr)
+        \end{aligned}
+    \end{gathered}
+    \label{eq:farkas-rar-lower-bound-certificate}
+\end{equation}
+Using the definitions in
+\cref{eq:affine-distance-envelope,eq:transformed-dependence-distance}, we have
+\begin{equation}
+    v^{(k)}(\mathbf{p}) + \delta_e^{(k)}(\mathbf{s},\mathbf{t})
+    = (\mathbf{u}^{(k)})^T\mathbf{p} + w^{(k)}
+    + \bigl(
+        (\mathbf{h}_{\operatorname{dst}(e)}^{(k)})^T\mathbf{t}
+        - (\mathbf{h}_{\operatorname{src}(e)}^{(k)})^T\mathbf{s}
+        + c_{\operatorname{dst}(e)}^{(k)} - c_{\operatorname{src}(e)}^{(k)}
+    \bigr)
+    \label{eq:expanded-rar-lower-bound}
+\end{equation}
+
+Matching coefficients in
+\cref{eq:farkas-rar-lower-bound-certificate,eq:expanded-rar-lower-bound}
+removes the quantification over the joint coordinates and gives, for every
+$e \in E_{\mathrm{RAR}}$,
+\[
+    \begin{gathered}
+        \begin{aligned}
+            A_e^T\boldsymbol{\rho}_e^{(k)}
+            &= -\mathbf{h}_{\operatorname{src}(e)}^{(k)},\\
+            B_e^T\boldsymbol{\rho}_e^{(k)}
+            &= \mathbf{h}_{\operatorname{dst}(e)}^{(k)},\\
+            C_e^T\boldsymbol{\rho}_e^{(k)} + A_{\mathcal P}^T\boldsymbol{\sigma}_e^{(k)}
+            &= \mathbf{u}^{(k)},\\
+            \rho_{e,0}^{(k)} + \mathbf{d}_e^T\boldsymbol{\rho}_e^{(k)}
+            + \mathbf{b}_{\mathcal P}^T\boldsymbol{\sigma}_e^{(k)}
+            &= w^{(k)} + c_{\operatorname{dst}(e)}^{(k)} - c_{\operatorname{src}(e)}^{(k)},
+        \end{aligned}\\[2pt]
+        \boldsymbol{\rho}_e^{(k)} \geq \mathbf{0},\quad
+        \boldsymbol{\sigma}_e^{(k)} \geq \mathbf{0},\quad
+        \rho_{e,0}^{(k)} \geq 0
+    \end{gathered}
+\]
+
+\subsection{Non-triviality}
+To satisfy all our descriptions, we can just choose parameters to be zero.
+However, we want $\phi^{(k)}_S(\mathbf{i}_s) = $

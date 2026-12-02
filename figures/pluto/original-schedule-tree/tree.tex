@@ -1,0 +1,22 @@
+\begin{tikzpicture}[
+    level distance=1.2cm,
+    sibling distance=2.2cm,
+    every node/.style={draw, rounded corners, align=center, inner sep=2pt},
+    parent anchor=south,
+    child anchor=north,
+    edge from parent/.style={draw, -},
+    edge label/.style={midway, draw=none, fill=white, inner sep=1pt, font=\small}
+]
+\node {root}
+    child {node {$S_0$} edge from parent node[edge label, left] {$0$}}
+    child {node {$\texttt{for } i$}
+        child {node {$S_1$} edge from parent node[edge label, left] {$0$}}
+        child {node {$\texttt{for } j$}
+            child {node {$S_2$} edge from parent node[edge label, left] {$0$}}
+            edge from parent node[edge label, right] {$1$}
+        }
+        child {node {$S_3$} edge from parent node[edge label, right] {$2$}}
+        edge from parent node[edge label, right] {$1$}
+    }
+    child {node {$S_4$} edge from parent node[edge label, right] {$2$}};
+\end{tikzpicture}

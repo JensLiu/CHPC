@@ -1,0 +1,148 @@
+\begin{tikzpicture}[
+    x=0.65cm,
+    y=0.65cm,
+    >=Stealth,
+    font=\small,
+    dependence distance point/.style={
+        circle,
+        fill=blue!70!black,
+        inner sep=1.6pt
+    },
+    bound/.style={
+        orange!85!black,
+        very thick
+    }
+]
+
+% =========================================
+% Candidate A
+% =========================================
+\begin{scope}
+
+    \node at (3.5,10.1) {\textbf{Candidate A}};
+    \node[anchor=north, inner sep=0pt] at (3.5,9.6) {$
+        \begin{aligned}
+            \phi_{S,A}^{(k)}(i,j) &= i+j\\
+            \delta_{e,A}^{(k)}(\mathbf{s},\mathbf{t}) &= 1+j_t\\
+            v_A^{(k)}(M) &= M
+        \end{aligned}
+    $};
+
+    % Region containing dependence distances
+    \fill[blue!6]
+        (1,1) -- (6,1) -- (6,6) -- cycle;
+
+    % Axes and grid
+    \draw[gray!20,step=1]
+        (1,0) grid (6,6);
+
+    \draw[->]
+        (0.5,0) -- (6.6,0)
+        node[right] {$M$};
+
+    \draw[->]
+        (0.5,0) -- (0.5,6.5)
+        node[above] {$\delta$};
+
+    \foreach \m in {1,...,6} {
+        \node[below] at (\m,0) {$\m$};
+        \node[left] at (0.5,\m) {$\m$};
+    }
+
+    % Affine upper bound
+    \draw[bound]
+        (1,1) -- (6,6);
+
+    % Dynamic dependence distances:
+    % delta = 1 + j_t, 0 <= j_t <= M-1
+    \foreach \m in {1,...,6} {
+        \foreach \d in {1,...,\m} {
+            \node[dependence distance point] at (\m,\d) {};
+        }
+    }
+
+    % Bounding coefficients
+    \node at (3.5,-1) {
+        $(u_A,w_A)=(1,0)$
+    };
+
+    \node at (3.5,-1.7) {
+        \footnotesize Parameter-dependent bound
+    };
+
+\end{scope}
+
+% =========================================
+% Candidate B
+% =========================================
+\begin{scope}[xshift=5.8cm]
+
+    \node at (3.5,10.1) {\textbf{Candidate B}};
+    \node[anchor=north, inner sep=0pt] at (3.5,9.6) {$
+        \begin{aligned}
+            \phi_{S,B}^{(k)}(i,j) &= i\\
+            \delta_{e,B}^{(k)}(\mathbf{s},\mathbf{t}) &= 1\\
+            v_B^{(k)}(M) &= 1
+        \end{aligned}
+    $};
+
+    % Axes and grid
+    \draw[gray!20,step=1]
+        (1,0) grid (6,6);
+
+    \draw[->]
+        (0.5,0) -- (6.6,0)
+        node[right] {$M$};
+
+    \draw[->]
+        (0.5,0) -- (0.5,6.5)
+        node[above] {$\delta$};
+
+    \foreach \m in {1,...,6} {
+        \node[below] at (\m,0) {$\m$};
+        \node[left] at (0.5,\m) {$\m$};
+    }
+
+    % Affine upper bound
+    \draw[bound]
+        (1,1) -- (6,1);
+
+    % Dynamic dependence distances:
+    % delta = 1 for every dependence pair
+    \foreach \m in {1,...,6} {
+        \node[dependence distance point] at (\m,1) {};
+    }
+
+    % Bounding coefficients
+    \node at (3.5,-1) {
+        $(u_B,w_B)=(0,1)$
+    };
+
+    \node at (3.5,-1.7) {
+        \footnotesize Parameter-independent bound
+    };
+
+\end{scope}
+
+% =========================================
+% Lexicographic preference
+% =========================================
+
+\node at (7.95,-2.8) {
+    $(0,1)\prec_{\mathrm{lex}}(1,0)$
+};
+
+% Legend
+\node[dependence distance point] at (2,-3.9) {};
+
+\node[anchor=west] at (2.3,-3.9) {
+    Possible dependence distances
+};
+
+\draw[bound] (1.7,-4.6) -- (2.2,-4.6);
+
+\node[anchor=west] at (2.3,-4.6) {
+    Affine upper-bounding function
+};
+
+\end{tikzpicture}

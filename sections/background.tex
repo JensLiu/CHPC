@@ -1,0 +1,329 @@
+\chapter{Background}
+\label{chap:bg}
+
+% Background labels: chap:/sec:/eq:/lst:/fig:bg-<topic>.
+\section{Array References}
+\label{sec:bg-array-references}
+
+We distinguish between a \textbf{static} array reference and
+an \textbf{execution} of an array reference.
+
+A \textbf{static reference} maps an iteration vector (a point in the
+iteration space) to an array element. With $n$ enclosing loops and $r$
+array dimensions, we write
+\begin{equation*}
+  u: \mathbf{I} \in \mathbb{Z}^{n} \longmapsto
+  A[f_{1}(\mathbf{I})]\cdots[f_{r}(\mathbf{I})].
+\end{equation*}
+For a two-dimensional array, this becomes
+$(i,j) \mapsto A[f_{1}(i,j)][f_{2}(i,j)]$.
+
+Let $\mathbb{M}$ denote the set of static memory references, so
+$u \in \mathbb{M}$.
+
+It can be expressed in a more compressed form as a \textbf{matrix
+transformation}.
+\todo{define matrix transformation}
+
+A \textbf{dynamic execution} of a reference is obtained giving the concrete value of the
+index vector.
+For example, when $i=1, j=2$, the dynamic execution of $u \coloneqq A[i][j]$ is
+$A[1][2]$, mathematically, it is denoted as $u@(1,2)$.
+
+\subsection{Variant and Invariant References}
+\label{sec:bg-variant-invariant}
+\todo{Define explicitly when a reference is invariant/variant w.r.t. a loop (its subscripts do not/do contain that loop's induction variable); \cref{sec:ck94-invariant-references} recalls this definition.}
+
+A loop nest is denoted as $\Lambda=(\lambda_1,\ldots,\lambda_N)$, where
+$\lambda_r$ is the loop at nesting level $1 \le r \le N$, numbered
+from outermost ($\lambda_1$) to innermost ($\lambda_N$). When its
+induction-variable names are distinct, let $\operatorname{IV}(\Lambda)$ be
+their set and define
+$\ell_{\Lambda}:\operatorname{IV}(\Lambda)\to\{1,\ldots,N\}$ by
+$\ell_{\Lambda}(x)=r$ if $x$ is the induction variable of $\lambda_r$.
+The mapping is local to $\Lambda$: the same name can denote a different level
+in another nest. Thus a loop named by its induction variable $x$ is
+$\lambda_{\ell_{\Lambda}(x)}$; subscripts on $\lambda$ always denote nesting levels.
+
+\begin{lstlisting}[label={lst:bg-variant-invariant-references},
+language=C,caption={Loop Variant and Invariant References.}]
+for (int i = 0; i < N; i++) {
+  for (int j = 0; j < N; j++) {
+      A[i][j] = B[i] * C[j];
+  }
+}
+\end{lstlisting}
+
+
+In \cref{lst:bg-variant-invariant-references},
+$\ell_{\Lambda}(i)=1$ and $\ell_{\Lambda}(j)=2$. Thus $B[i]$ is invariant
+with respect to $\lambda_{\ell_{\Lambda}(j)}=\lambda_2$, while $C[j]$ is
+invariant with respect to $\lambda_{\ell_{\Lambda}(i)}=\lambda_1$.
+
+If a specific reference $v$ is invariant w.r.t. a loop $\lambda_{i}$, then
+$\lambda_{i}$ is $v$-invariant.
+
+If there exsists any reference that is invariant w.r.t a loop $\lambda_{i}$,
+$\lambda_{i}$ is reference-invariant.
+
+So $\lambda_1$ is $C[j]$-invariant and $\lambda_2$ is
+$B[i]$-invariant. Both $\lambda_1$ and $\lambda_2$ are reference-invariant.
+
+\section{Reference Dependency Representation}
+\label{sec:bg-dependency-representation}
+Here we concern only about two memory references that accesses the
+\textbf{same memory location}.
+
+For \textbf{two references $u$ and $v$ contained in $n$ common loops}, seperate
+executions of these references can be described with an \textit{iteration
+vector}
+$\mathbf{I} \in \mathbb{Z}^{n}$.
+
+\subsection{Distance Vector}
+\label{sec:bg-distance-vector}
+Suppose executions $u@(\mathbf{I}_{u})$ and $v@(\mathbf{I}_{v})$
+access the same element. Their \textbf{distance vector} (from $u$ to $v$) is
+\begin{equation}
+  \mathbf{d}_{u\to v} = \mathbf{I}_{v} - \mathbf{I}_{u}.
+  \label{eq:bg-distance-vector}
+\end{equation}
+
+
+Here, $u$ and $v$ must reference the same array, we do \textbf{not}
+consider references to two different arrays because they do not reult benefits
+in cache hit.
+
+Note that even for two references with deterministic iteration index to memory
+address functions, the distance vector may not be unique.
+
+In \cref{lst:bg-nonunique-distance}, we have $u \coloneqq A[2 \cdot i]$ and $v \coloneqq
+A[i]$. The distance vectors of $u \rightarrow v$ dependency forms a set
+% This is an instance of a definition for one example, so leave it unnumbered.
+\[
+  \mathcal{D}_{u \rightarrow v}
+  = \{(i): 0 \le i < N,\; 2i < N\}.
+\]
+Here the write $u$ occurs at iteration $i$ and the matching read $v$ at
+iteration $2i$; both iterations must be within the loop bounds.
+
+\begin{lstlisting}[label={lst:bg-nonunique-distance},
+language=C, caption={Non-unique Distance Vector Example}]
+for (int i = 0; i < N; i++) {
+  A[i * 2] /* u */  = /* ... */;
+  /* ... */         = A[i] /* v */;
+}
+\end{lstlisting}
+
+In general, for any dependency execution $u \rightarrow v$, the set of
+dependency vector is defined as
+\begin{equation}
+  \mathcal{D}_{u \rightarrow v}
+  = \{\mathbf{I}_{v} - \mathbf{I}_{u}:
+  u@(\mathbf{I}_{u}) = v@(\mathbf{I}_{v})\}.
+  \label{eq:bg-distance-vector-set}
+\end{equation}
+
+By \cref{eq:bg-distance-vector}, the dependence vectors between two references
+can be calculated either way.
+\[
+  \mathbf{d}_{u \rightarrow v}= - \mathbf{d}_{v \rightarrow u}
+\]
+
+Hence we cannot be sure about that \textit{without a iteration order}
+for two references, e.g. a write reference $W$ and a read reference $R$,
+whether this is a WAR or RAW dependency.
+
+In a \textbf{normalised sequential loop nest}, iterations execute in
+lexicographic order. With the destination-minus-origin convention of
+\cref{eq:bg-distance-vector}, this gives
+\begin{equation}
+  \begin{cases}
+    u \rightarrow v &\text{if } \mathbf{d}_{u\to v} \succ_{\mathrm{lex}} \mathbf{0}, \\
+    v \rightarrow u &\text{if } \mathbf{d}_{u\to v} \prec_{\mathrm{lex}} \mathbf{0}, \\
+    \text{inspect statement order} &\text{if } \mathbf{d}_{u\to v} = \mathbf{0}.
+  \end{cases}
+  \label{eq:bg-dependence-order}
+\end{equation}
+\todo{$(0,0,-1,1)$ is not introduced by any example here.}
+By \cref{eq:bg-dependence-order}, the first nonzero component of $(0,0,-1,1)$ is negative, so the
+inter-iteration ordering is $R\rightarrow W$ if this vector was computed
+as $\mathbf{d}_{W\to R}$. The access types alone do not establish RAW.
+
+When $\left(\mathbf{d}_{u \rightarrow v}\right)_{i} = 0$, we say that the edge
+$e = \left\langle u, v \right\rangle$ is invariant w.r.t. loop $\lambda_{i}$,
+denoted as
+\[
+  Invar(e, \lambda_{i})
+\]
+\todo{$Invar$ is defined here on edges, but \cref{chap:ck94} also applies it to references, e.g.\ $Invar(v, \lambda_{N})$.}
+
+\subsection{Direction Vector}
+\label{sec:bg-direction-vector}
+The direction vector $\mathbf{D}$ can be a more compressed (but lossy) representation of the
+distance vector set $\mathcal{D}$ defined in \cref{eq:bg-distance-vector-set}.
+\begin{equation*}
+  \mathbf{D}_{i}=
+  \begin{dcases}
+    \ge & \text{if } \forall \mathbf{d} \in \mathcal{D}: d_{i} \ge 0 \\
+    > & \text{if } \forall \mathbf{d} \in \mathcal{D}: d_{i} > 0 \\
+    = & \text{if } \forall \mathbf{d} \in \mathcal{D}: d_{i} = 0 \\
+    < & \text{if } \forall \mathbf{d} \in \mathcal{D}: d_{i} < 0 \\
+    \le & \text{if } \forall \mathbf{d} \in \mathcal{D}: d_{i} \le 0 \\
+    \neq & \text{if } \forall \mathbf{d} \in \mathcal{D}: d_{i} \neq 0 \\
+    * & \text{otherwise}
+  \end{dcases}
+  =
+  \begin{dcases}
+    \ge & \text{if } \forall \mathbf{I}_{u}^{*}, \mathbf{I}_{v}^{*}:
+    \mathbf{I_{v}}^{*}_{i} \ge \mathbf{I_{u}}^{*}_{i} \\
+    > & \text{if } \forall \mathbf{I}_{u}^{*}, \mathbf{I}_{v}^{*}:
+    \mathbf{I_{v}}^{*}_{i} > \mathbf{I_{u}}^{*}_{i} \\
+    = & \text{if } \forall \mathbf{I}_{u}^{*}, \mathbf{I}_{v}^{*}:
+    \mathbf{I_{v}}^{*}_{i} = \mathbf{I_{u}}^{*}_{i} \\
+    < & \text{if } \forall \mathbf{I}_{u}^{*}, \mathbf{I}_{v}^{*}:
+    \mathbf{I_{v}}^{*}_{i} < \mathbf{I_{u}}^{*}_{i} \\
+    \le & \text{if } \forall \mathbf{I}_{u}^{*}, \mathbf{I}_{v}^{*}:
+    \mathbf{I_{v}}^{*}_{i} \le \mathbf{I_{u}}^{*}_{i} \\
+    \neq & \text{if } \forall \mathbf{I}_{u}^{*}, \mathbf{I}_{v}^{*}:
+    \mathbf{I_{v}}^{*}_{i} \neq \mathbf{I_{u}}^{*}_{i} \\
+    * & \text{otherwise}
+  \end{dcases}
+\end{equation*}
+So we can have $\mathbf{D}_{u \rightarrow v} = \langle \ge \rangle$.
+
+\subsection{Carrier Loop}
+\label{sec:bg-carrier-loop}
+The \textbf{\textit{carrier loop} of this dependency instance} is the loop
+corresponds to the \textbf{first non-zero component} of the distance vector
+$\mathbf{d}$.
+
+For example, assume the loop nest has induction variables
+$\langle i,j,k\rangle$ at levels $\langle 1,2,3\rangle$.
+If $u@\mathbf{I_{u}}_{p} = v@\mathbf{I_{v}}_{q}$, and
+\[
+  \mathbf{I_{v}}_{q} - \mathbf{I_{u}}_{p} = <0,
+  \underbrace{-1}_{\text{first }\ne 0}, 1>
+\]
+then loop $\lambda_2$ (whose induction variable is $j$)
+is the carrier loop of this specific instace of the dependency $u \rightarrow v$.
+There is nothing preventing us to construct the dependency where
+$\mathcal{D}_{u \rightarrow v} = \{(0,1,0),(1,0,0)\}$ where both loops
+(i.e. $\lambda_1$ and $\lambda_2$) are the carrier loops for some instances
+of $u \rightarrow v$.
+
+The \textbf{threashold} for a carried dependence is the value of the first non-zero entry
+of that distance vector. The \textbf{minimum threshold} is the \textbf{minimum
+possitive} threashold.
+
+If for a dependency, the threashold is constant throughout execution, this
+dependency has \textbf{constant threashold}, and such dependency is a
+\textbf{constant dependency}. In
+\cref{lst:bg-nonunique-distance}, the threshold is not constant; however,
+for references $A[i]$ and $A[i+c]$, the threshold is constant (equals to $c$).
+In \cite{carrKennedy1994}, only constant dependencies are considered.
+
+
+% We need to distinguish between thhe oridnaly \textbf{computation/dataflow
+% dependency} and \textbf{memory dependency between array references}, since in
+% the conrext of data cache optimisation, we care only about cache hit, which has
+% the same or adjacent memeory location.
+
+% \begin{lstlisting}[language=C,caption={Memory references in a loop nest.},
+%   label={lst:mem-dep-ex-1}]
+%   for (int i = 1; i < N; i++) {
+%     for (int j = 0; j < N; j++) {
+%         A[i][j] /* ref W_A */ = 1 + B[i-1][j]; /* ref R_B  */
+%         C[i][j] /* ref W_C */ = 2 * A[i][j]  ; /* ref R_A1 */
+%         D[i][j] /* ref W_D */ =     A[i][j-1]; /* ref R_A2 */
+%     }
+%   }
+% \end{lstlisting}
+%
+% In \Cref{lst:mem-dep-ex-1}, although we have the following dataflow dependencies,
+% they do not reference the same memory location.
+% \[
+% R_{B} \xrightarrow[\text{add}]{\text{dataflow}} W_A \quad
+% R_{A_{1}} \xrightarrow[\text{multiply}]{\text{dataflow}} W_{C} \quad
+% R_{A_{2}} \xrightarrow[\text{assign}]{\text{dataflow}} W_{D}
+% \]
+%
+% It is important to note that $R_{B} \xrightarrow{\text{dataflow}}
+% W_A$ means "at iteration $(i,j)$, memory location $R_B@(i-1,j)$ is read". It
+% \textbf{does not} mean that "iteration $(i,j)$ read the value produced by
+% iteration", since $B$ is never produced within this loop net.
+%
+% On the contrary, in the same iteration, we have the following memory
+% dependencies to the same memory location.
+% \[
+% \begin{aligned}
+% &W_A \xrightarrow{\mathbf{d}(0,0)}R_{A_{1}} \\
+% &W_A \xrightarrow{\mathbf{d}(0,1)}R_{A_{2}} \\
+% &R_{A_{1}} \xrightarrow{\mathbf{d}(0,1)}R_{A_{2}}
+% \end{aligned}
+% \]
+
+% the \textbf{same memory address}.
+% \begin{lstlisting}[language=C]
+% for (int i = 1; i < M; i++) {
+%   for (int j = 1; i < N - 2; j++) { /* assume boundaries are handled correctly */
+%     a[i][j]     /* W1 */ = A[i-1][j+1]; /* A1 */
+%     A[i-1][j+2] /* W2 */ = A[i][j-1]  ; /* A2 */
+%   }
+% }
+% \end{lstlisting}
+%
+% For example, in \todo{listing}, we solve for
+% iterations $(i, j)$ that accesses the same location $A[p][q]$.
+% \begin{table}[htbp]
+% \centering
+% \begin{tabular}{lcc}
+% \hline
+% \textbf{Reference} & \textbf{Address equation} & \textbf{Execution accessing $A[p][q]$} \\
+% \hline
+% \texttt{W1} & $(i, j) = (p, q)$ & $(p, q)$ \\
+% \texttt{R1} & $(i - 1, j + 1) = (p, q)$ & $(p + 1, q - 1)$ \\
+% \texttt{W2} & $(i - 1, j + 2) = (p, q)$ & $(p + 1, q - 2)$ \\
+% \texttt{R2} & $(i, j - 1) = (p, q)$ & $(p, q + 1)$ \\
+% \hline
+% \end{tabular}
+% \caption{Reference addresses and corresponding execution access equations.}
+% \label{tab:reference_equations}
+% \end{table}
+%
+% In \Cref{tab:reference_equations}
+%
+% The distance vector is defined as the difference between the read index (sink) and
+% the write index (source).
+% \[
+% \begin{aligned}
+% &\mathbf{i_{\text{sink}}} = \mathbf{i_{\text{source}}} + \mathbf{d} \\
+% &\mathbf{i_{\text{read}}} = \mathbf{i_{\text{write}}} + \mathbf{d}
+% \end{aligned}
+% \]
+%
+% For references $R_{A_{2}}$ and $W_{A}$
+%
+% % Note that in iteration $(\hat{i}, \hat{j}-1)$, we write to location
+% % $A[\hat{i}][\hat{j}-1]$ by reference $W_A \coloneqq A[i][j]$, and in
+% % iteration $(\hat{i}, \hat{j})$, we read from \textbf{the same memory location}
+% % $A[\hat{i}][\hat{j}-1]$ by refenrence
+% % $R_{A_{2}} \coloneqq A[i][j-1]$. Hence we have the dependece.
+% % $W_A \rightarrow R_{A_{2}}$
+%
+%
+%
+%
+% \todo{Review this}
+% We still keep the read-after-read dependence $R_{A_{1}}
+% \xrightarrow{\mathbf{d}(0,1)}R_{A_{2}}$, treating $R_{A_{1}}$ as the source and
+% $R_{A_{2}}$ as the sink. \todo{Why do Carr and Kennedy keep this?}
+%
+% Note that the distance victor for $W_A \xrightarrow{\mathbf{d}(0,0)}R_{A_{1}}$
+% is $\mathbf{0}$, and we call this dependence \textbf{loop-independent}
+% dependency, while the previous two are called loop-dependent dependencies.
+%
+% For loop-ependent dependencies, the \textbf{carrier loop} is the
+% \textbf{first non-zero component} of its distancevector $\mathbf{d}$. \todo{add
+% intuition and examples}
+
+\todo{Phrase this pointer: dependence analysis under unroll-and-jam, including SIV subscripts, is in \cref{sec:ck94-dependence-analysis} and \cref{sec:ck94-siv-dependences}.}

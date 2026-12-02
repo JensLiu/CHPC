@@ -41,11 +41,15 @@
 \usepackage{booktabs,array,tabularx,longtable}
 \graphicspath{{figures/}}
 \captionsetup{font=small,labelfont=bf}
-\captionsetup[subfigure]{font=small}
+% \captionsetup[subfigure]{font=small}
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 
 % Colours and code: listings supports C, C++, Python, Fortran, and many others.
 \usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,decorations.markings}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
 \definecolor{reportblue}{HTML}{214E70}
 \definecolor{codebackground}{HTML}{F5F7F9}
 \definecolor{codecomment}{HTML}{42704D}

@@ -1,0 +1,45 @@
+\begin{tikzpicture}[
+    x=1.65cm,
+    y=1.35cm,
+    >=Stealth,
+    font=\small,
+    objective axis/.style={->, black, semithick},
+    primary highlight/.style={blue!72!black},
+    comparison highlight/.style={orange!65!black},
+    plot annotation/.style={anchor=west, align=left, inner sep=1.5pt}
+]
+    % The shaded outline is a visual guide; the dots are the feasible points.
+    \path[fill=black!5, draw=black!45]
+        (0,3.4) -- (0,5) -- (6,5) -- (6,1) -- (2.7,1) -- cycle;
+    \foreach \x in {1,...,6}
+        \draw[black!16, thin] (\x,0) -- (\x,5);
+
+    \draw[objective axis] (0,0) -- (6.78,0) node[below right] {$u_1$};
+    \draw[objective axis] (0,0) -- (0,5.44) node[above left] {$u_2$};
+    \foreach \x in {0,...,6}
+        \node[below=3pt] at (\x,0) {$\x$};
+    \foreach \y in {0,...,5}
+        \node[left=5pt] at (0,\y) {$\y$};
+
+    % Feasible integer pairs, grouped by the first coefficient.
+    \foreach \x/\first in {0/4,1/3,2/2,3/1,4/1,5/1,6/1} {
+        \foreach \y in {\first,...,5}
+            \fill[blue!13!black!48] (\x,\y) circle[radius=3.1pt];
+    }
+
+    % First minimise u_1; then select the lowest feasible point at u_1=0.
+    \draw[primary highlight, very thick, ->]
+        (5.5,5.62) -- (0.42,5.62)
+        node[midway, above=2pt] {First minimise $u_1$};
+    \draw[primary highlight, line width=2.2pt] (0,3.4) -- (0,5);
+    \fill[primary highlight] (0,5) circle[radius=3.1pt];
+    \draw[primary highlight, fill=blue!72!black, draw=white, line width=1.1pt]
+        (0,4) circle[radius=5.8pt];
+    \node[plot annotation, primary highlight] (optimum) at (1.72,3.52)
+        {Lexicographic optimum\\$(0,4)$};
+    \draw[primary highlight, semithick] (0.16,4) -- (optimum.west);
+
+    \draw[comparison highlight, very thick] (3,1) circle[radius=5.3pt];
+    \node[plot annotation, comparison highlight] at (3.3,1.43)
+        {Smaller $u_2$ but larger $u_1$};
+\end{tikzpicture}

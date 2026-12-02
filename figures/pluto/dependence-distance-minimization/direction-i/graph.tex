@@ -1,0 +1,16 @@
+% Candidate hyperplanes
+\foreach \c in {0,...,4} {
+    \draw[blue!65]
+        (\c,-0.2) -- (\c,4.2);
+    \node[above,blue!65!black]
+        at (\c,4.2) {\small $\c$};
+}
+
+\input{figures/pluto/dependence-distance-minimization/shared-grid}
+
+% Transformation and resulting dependence distance
+\node[panel caption] at (2,-1.1) {$\begin{gathered}
+    \phi_{S,A}^{(k)}(i,j)=i \\
+    \implies \delta_{e,A}^{(k)}((i_s,j_s),(i_t,j_t))=i_t-i_s \\
+    \implies \delta_{e,A}^{(k)}((1,2),(3,2))=1
+\end{gathered}$};

@@ -1,0 +1,69 @@
+\begin{tikzpicture}[
+    x=0.85cm,
+    y=0.55cm,
+    current/.style={fill=green!25, draw=green!50!black},
+    completed/.style={fill=gray!30, draw=gray},
+    pending/.style={draw=gray!40}
+]
+
+    % Transformation levels
+    \foreach \k in {1,...,5}
+        \node at (\k,0.8) {$\k$};
+
+    % Empty transformation dimensions
+    \foreach \r in {0,...,5}
+        \foreach \k in {1,...,5}
+            \draw[pending]
+                (\k-0.42,-\r-0.35)
+                rectangle ++(0.84,0.7);
+
+    % Progressive extension of the first band
+    \foreach \r in {0,...,2} {
+        \pgfmathtruncatemacro{\last}{\r+1}
+        \foreach \k in {1,...,\last}
+            \draw[current]
+                (\k-0.42,-\r-0.35)
+                rectangle ++(0.84,0.7);
+    }
+
+    % Failed extension at level 4
+    \foreach \k in {1,2,3}
+        \draw[current]
+            (\k-0.42,-3.35) rectangle ++(0.84,0.7);
+
+    \draw[red,thick]
+        (3.58,-3.35) rectangle ++(0.84,0.7);
+    \node[red] at (4,-3) {$\times$};
+
+    % Construction of the second band
+    \foreach \r in {4,5}
+        \foreach \k in {1,2,3}
+            \draw[completed]
+                (\k-0.42,-\r-0.35)
+                rectangle ++(0.84,0.7);
+
+    \draw[current]
+        (3.58,-4.35) rectangle ++(0.84,0.7);
+
+    \foreach \k in {4,5}
+        \draw[current]
+            (\k-0.42,-5.35) rectangle ++(0.84,0.7);
+
+    % Step labels
+    \node[left] at (0.5,0)  {\small Level 1};
+    \node[left] at (0.5,-1) {\small Level 2};
+    \node[left] at (0.5,-2) {\small Level 3};
+    \node[left] at (0.5,-3) {\small Try level 4};
+    \node[left] at (0.5,-4) {\small New band};
+    \node[left] at (0.5,-5) {\small Level 5};
+
+    % Final bands
+    \draw (0.58,-5.55) -- (0.58,-5.8)
+        -- (3.42,-5.8) -- (3.42,-5.55);
+    \node[below] at (2,-5.8) {$\mathcal{B}_1$};
+
+    \draw (3.58,-5.55) -- (3.58,-5.8)
+        -- (5.42,-5.8) -- (5.42,-5.55);
+    \node[below] at (4.5,-5.8) {$\mathcal{B}_2$};
+
+\end{tikzpicture}
